@@ -89,11 +89,20 @@ repositories {
             includeGroup("software.bernie.geckolib")
         }
     }
+    maven {
+        url = "https://www.cursemaven.com"
+        content {
+            includeGroup "curse.maven"
+        }
+    }
 }
 
 dependencies {
     compileOnly "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
     localRuntime "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+
+    localRuntime "curse.maven:sodium-394468:6382651"
+    localRuntime "curse.maven:geckolibbetterfps-1455983:8582640"
 }
 
 tasks.withType(ProcessResources).configureEach {

@@ -150,14 +150,15 @@ public final class PSGameClient {
             double x = Mth.lerp(partialTick, emitter.posO.x, emitter.getX());
             double y = Mth.lerp(partialTick, emitter.posO.y, emitter.getY());
             double z = Mth.lerp(partialTick, emitter.posO.z, emitter.getZ());
-            DebugRenderer.renderFloatingText(poseStack, bufferSource, emitter.particleId.toString(), x, y + 0.5, z, 0xFFFFFF);
+            double size = 0.5 * emitter.getLocalSpaceScale();
+            DebugRenderer.renderFloatingText(poseStack, bufferSource, emitter.particleId.toString(), x, y + size, z, 0xFFFFFF);
             DebugRenderer.renderFloatingText(poseStack, bufferSource, "id: " + emitter.id, x, y + 0.3, z, 0xFFFFFF);
             Queue<IMolangParticleInstance> queue = MolangParticleEngine.INSTANCE.getParticlesForEmitter(emitter);
             int count = queue == null ? 0 : queue.size();
             DebugRenderer.renderFloatingText(poseStack, bufferSource, "particles: " + count, x, y + 0.1, z, count >= emitter.getParticleGroup().getLimit() ? 0xFF0000 : 0xFFFFFF);
             poseStack.pushPose();
             poseStack.translate(x - camX, y - camY, z - camZ);
-            LevelRenderer.renderLineBox(poseStack, bufferSource.getBuffer(RenderType.lines()), -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0, 1, 0, 1);
+            LevelRenderer.renderLineBox(poseStack, bufferSource.getBuffer(RenderType.lines()), -size, -size, -size, size, size, size, 0, 1, 0, 1);
             poseStack.popPose();
         }
     }

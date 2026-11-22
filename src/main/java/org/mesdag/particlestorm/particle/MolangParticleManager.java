@@ -266,6 +266,12 @@ public class MolangParticleManager {
 
     public void renderParticles(LightTexture lightTexture, TextureManager textureManager, Camera camera, float partialTick, Frustum frustum, Predicate<ParticleRenderType> renderTypePredicate) {
         if (groupedParticles.isEmpty()) return;
+        // 原版粒子里的 CUSTOM 类型（典型是捡起物品时的 ItemPickupParticle）会通过 EntityRenderDispatcher +
+        // BufferSource#endBatch() 渲染，而 RenderType#clearRenderState() 会把 GL_DEPTH_TEST 关掉；
+        // ParticleEngine#render 只在循环开始前 enableDepthTest，循环中不会再打开。
+        // molang 粒子是在原版粒子循环之后才画的（见 ParticleEngineMixin#renderMolang），
+        // 所以这里必须自己恢复深度测试，否则整帧粒子都会穿透方块——捡起物品时表现为短暂 X 光。
+        RenderSystem.enableDepthTest();
         if (RenderSystem.getShaderTexture(2) == 0) {
             lightTexture.turnOnLightLayer();
         }
