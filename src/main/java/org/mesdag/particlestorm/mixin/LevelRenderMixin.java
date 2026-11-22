@@ -51,7 +51,7 @@ public abstract class LevelRenderMixin {
         if (frustum == null) return;
         profilerfiller.popPush("solid_molang_particles");
         RenderSystem.depthMask(true);
-        MolangParticleEngine.INSTANCE.renderParticles(lightTexture, minecraft.textureManager, poseStack, camera, partialTick, frustum, PSGameClient::isNotTranslucent);
+        MolangParticleEngine.INSTANCE.renderParticles(lightTexture, minecraft.textureManager, poseStack, camera, partialTick, frustum, PSGameClient.OPAQUE::contains);
     }
 
     @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/particle/ParticleEngine;render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;FLnet/minecraft/client/renderer/culling/Frustum;)V", ordinal = 1, remap = false, shift = At.Shift.AFTER))
@@ -64,6 +64,6 @@ public abstract class LevelRenderMixin {
             @Local @Nullable Frustum frustum
     ) {
         if (frustum == null) return;
-        MolangParticleEngine.INSTANCE.renderParticles(lightTexture, minecraft.textureManager, poseStack, camera, partialTick, frustum, PSGameClient::isTranslucent);
+        MolangParticleEngine.INSTANCE.renderParticles(lightTexture, minecraft.textureManager, poseStack, camera, partialTick, frustum, type -> !PSGameClient.OPAQUE.contains(type));
     }
 }

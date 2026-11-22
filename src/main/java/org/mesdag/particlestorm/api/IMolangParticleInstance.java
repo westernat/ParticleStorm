@@ -131,6 +131,19 @@ public interface IMolangParticleInstance extends MolangInstance {
         return getEmitter().getLocalSpaceRotation();
     }
 
+    /// 粒子渲染大小的缩放系数。
+    ///
+    /// 本地空间粒子（`emitter_local_space` 的 `position` 为 true）的坐标和尺寸都定义在发射器本地空间里，
+    /// [ParticleEmitter#local2World] 会把本地空间矩阵的缩放作用到粒子上，所以渲染大小也要一起缩放，
+    /// 否则挂在被缩放的实体/骨骼上时粒子会「散开但不变大」。
+    ///
+    /// 世界空间粒子（没有本地空间，或 `position` 为 false）返回 1，渲染大小不受发射器缩放影响。
+    default float getRenderScale() {
+        ParticleEmitter emitter = getEmitter();
+        if (!emitter.isLocalSpace()) return 1.0F;
+        return emitter.getPreset().localPosition ? emitter.getLocalSpaceScale() : 1.0F;
+    }
+
     void setPos(double x, double y, double z, boolean o);
 
     void setColor(float red, float green, float blue, float alpha);

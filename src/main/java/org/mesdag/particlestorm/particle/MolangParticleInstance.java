@@ -3,6 +3,7 @@ package org.mesdag.particlestorm.particle;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -55,6 +56,9 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     protected final float scaleU;
     protected final float scaleV;
     protected float[] billboardSize = new float[2];
+    /// 碰撞半径，见 [#getCollisionRadius()]。
+    /// 以前借用 [Particle#quadSize]，现在 [Particle#quadSize] 专门表示渲染缩放。
+    protected float collisionRadius;
     protected float[] uvSize;
     protected float[] uvStep;
     protected int maxFrame = 1;
@@ -68,7 +72,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     public MolangParticleInstance(ParticlePreset preset, ClientLevel level, double x, double y, double z, ExtendMutableSpriteSet sprites) {
         super(level, x, y, z);
         this.friction = 1.0F;
-        this.quadSize = 0; // as collision radius
+        this.quadSize = 1.0F; // 渲染缩放，见 getRenderScale()
         this.preset = preset;
         setSprite(sprites.get(preset.effect.description.parameters().texture()));
         this.invOx = ((IPSTextureAtlasSprite) sprite).particlestorm$getInvOx();
@@ -92,6 +96,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     public void setEmitter(ParticleEmitter emitter) {
         this.emitter = emitter;
         this.vars = new ParticleVariableTable(preset.vars, emitter.vars);
+        this.quadSize = getRenderScale();
     }
 
     @Override
@@ -170,12 +175,12 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
 
     @Override
     public void setCollisionRadius(float radius) {
-        this.quadSize = radius;
+        this.collisionRadius = radius;
     }
 
     @Override
     public float getCollisionRadius() {
-        return quadSize;
+        return collisionRadius;
     }
 
     @Override
@@ -250,7 +255,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
 
     @Override
     public void setParticleGroup(ParticleGroup group) {
-        this.particleGroup = Optional.ofNullable(group);
+        this.particleGroup = Optional.of(group);
     }
 
     @Override
@@ -398,10 +403,11 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
         for (IParticleComponent component : components) {
             component.update(this);
         }
+        // 本地空间可能被实体/骨骼缩放，粒子大小要跟着缩放
+        this.quadSize = getRenderScale();
     }
 
     protected static final Quaternionf worldRot = new Quaternionf();
-    protected static final Quaternionf localRot = new Quaternionf();
     protected static final Vector3f pos = new Vector3f();
 
     // 在render前调用
@@ -414,7 +420,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
                     (float) Mth.lerp(partialTick, yo, y),
                     (float) Mth.lerp(partialTick, zo, z)
             ), partialTick);
-            float size = Math.max(billboardSize[0], billboardSize[1]);
+            float size = Math.max(billboardSize[0], billboardSize[1]) * quadSize;
             boolean inFrustum = frustum.cubeInFrustum(
                     pos.x - size,
                     pos.y - size,
@@ -443,15 +449,15 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
         if (roll != 0.0F) worldRot.rotateZ(Mth.lerp(partialTicks, oRoll, roll));
         // 朝向是在粒子自己的空间里算出来的（见 FaceCameraMode），这里绕粒子中心把它变换到世界空间，
         // 与 isVisible 里绕本地中心做的位置变换配套
-        if (emitter.isLocalSpace() && emitter.getPreset().localRotation) {
-            emitter.getLocalSpace().getNormalizedRotation(localRot);
-            worldRot.premul(localRot);
+        Quaternionf localSpaceRotation = getLocalSpaceRotation();
+        if (localSpaceRotation != null) {
+            worldRot.premul(localSpaceRotation);
         }
         renderRotatedQuad(buffer, pos.x, pos.y, pos.z, partialTicks);
     }
 
     /// 粒子的世界坐标。本地空间粒子的 [MolangParticleInstance#getX] 等是发射器本地坐标，
-    /// 世界坐标 = `localRot` * 本地坐标 + 发射器坐标，所以需要先做一次坐标变换。
+    /// 世界坐标 = 本地空间旋转/缩放 * 本地坐标 + 发射器坐标，所以需要先做一次坐标变换。
     @Override
     public Vector3f getWorldPosition(Vector3f dest, float partialTick) {
         dest.set((float) x, (float) y, (float) z);
@@ -484,7 +490,8 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
             float v,
             int packedLight
     ) {
-        pos.set(xOffset * billboardSize[0], yOffset * billboardSize[1], 0.0F).rotate(worldRot).add(x, y, z);
+        // 渲染大小的缩放（quadSize 由 tick/setEmitter 从本地空间同步），与 isVisible 里的视锥剔除尺寸保持一致
+        pos.set(xOffset * billboardSize[0] * quadSize, yOffset * billboardSize[1] * quadSize, 0.0F).rotate(worldRot).add(x, y, z);
         buffer.vertex(pos.x(), pos.y(), pos.z()).uv(u, v).color(rCol, gCol, bCol, alpha).uv2(packedLight).endVertex();
     }
 

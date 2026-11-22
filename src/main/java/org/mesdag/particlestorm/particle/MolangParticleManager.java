@@ -300,7 +300,7 @@ public class MolangParticleManager {
             Queue<IMolangParticleInstance> queue = entry.getValue();
             if (queue.isEmpty()) continue;
 
-            RenderSystem.setShader(!ParticleStorm.OCULUS_LOADED && PSGameClient.isTranslucent(type)
+            RenderSystem.setShader(!ParticleStorm.OCULUS_LOADED && !PSGameClient.OPAQUE.contains(type)
                     ? PSGameClient::getParticleNoDiscardShader
                     : GameRenderer::getParticleShader);
             type.begin(builder, textureManager);

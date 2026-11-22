@@ -421,7 +421,7 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
     /// 每个粒子的相机距离只算一次（O(n)），排序用 `IntArrays.quickSort` 的 int 比较器，只比较 double、不装箱；
     /// 返回惰性迭代器（按排好的 `int[]` 下标取 `instances`），避免每帧再拷贝一个 ArrayList。
     private Iterator<IMolangParticleInstance> sortedForRender(ParticleRenderType type, Queue<IMolangParticleInstance> queue, Camera camera, float partialTick) {
-        if (!PSGameClient.isTranslucent(type) || queue.size() < 2) {
+        if (!PSGameClient.OPAQUE.contains(type) || queue.size() < 2) {
             return queue.iterator();
         }
         Object[] instances = queue.toArray();

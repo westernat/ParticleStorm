@@ -6,6 +6,9 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceSet;
+import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleRenderType;
@@ -69,14 +72,10 @@ public final class PSGameClient {
             return "PARTICLE_BLEND";
         }
     };
-
-    public static boolean isTranslucent(ParticleRenderType type) {
-        return type != ParticleRenderType.PARTICLE_SHEET_OPAQUE && type != ParticleRenderType.PARTICLE_SHEET_LIT;
-    }
-
-    public static boolean isNotTranslucent(ParticleRenderType type) {
-        return type == ParticleRenderType.PARTICLE_SHEET_OPAQUE || type == ParticleRenderType.PARTICLE_SHEET_LIT;
-    }
+    public static final ReferenceSet<ParticleRenderType> OPAQUE = Util.make(new ReferenceOpenHashSet<>(), set -> {
+        set.add(ParticleRenderType.PARTICLE_SHEET_OPAQUE);
+        set.add(ParticleRenderType.PARTICLE_SHEET_LIT);
+    });
 
     private static ShaderInstance particleNoDiscard;
 
@@ -149,14 +148,15 @@ public final class PSGameClient {
             double x = Mth.lerp(partialTick, emitter.posO.x, emitter.getX());
             double y = Mth.lerp(partialTick, emitter.posO.y, emitter.getY());
             double z = Mth.lerp(partialTick, emitter.posO.z, emitter.getZ());
-            DebugRenderer.renderFloatingText(poseStack, bufferSource, emitter.particleId.toString(), x, y + 0.5, z, 0xFFFFFF);
+            double size = 0.5 * emitter.getLocalSpaceScale();
+            DebugRenderer.renderFloatingText(poseStack, bufferSource, emitter.particleId.toString(), x, y + size, z, 0xFFFFFF);
             DebugRenderer.renderFloatingText(poseStack, bufferSource, "id: " + emitter.id, x, y + 0.3, z, 0xFFFFFF);
             Queue<IMolangParticleInstance> queue = MolangParticleEngine.INSTANCE.getParticlesForEmitter(emitter);
             int count = queue == null ? 0 : queue.size();
             DebugRenderer.renderFloatingText(poseStack, bufferSource, "particles: " + count, x, y + 0.1, z, count >= emitter.getParticleGroup().getLimit() ? 0xFF0000 : 0xFFFFFF);
             poseStack.pushPose();
             poseStack.translate(x - camX, y - camY, z - camZ);
-            LevelRenderer.renderLineBox(poseStack, bufferSource.getBuffer(RenderType.lines()), -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0, 1, 0, 1);
+            LevelRenderer.renderLineBox(poseStack, bufferSource.getBuffer(RenderType.lines()), -size, -size, -size, size, size, size, 0, 1, 0, 1);
             poseStack.popPose();
         }
     }

@@ -38,6 +38,8 @@ public class ParticleEmitter implements MolangInstance {
     public MolangExp expression;
 
     private transient Matrix4x3f localSpace;
+    /// [#localSpace] 线性部分的统一缩放，见 [#getLocalSpaceScale()]。
+    private transient float localSpaceScale = 1.0F;
 
     protected transient EmitterPreset preset;
     protected transient VariableTable vars;
@@ -126,6 +128,7 @@ public class ParticleEmitter implements MolangInstance {
                 case EMITTER_BOUND -> {
                     attach(parent.getAttached());
                     this.localSpace = parent.localSpace;
+                    this.localSpaceScale = parent.localSpaceScale;
                 }
                 case PARTICLE -> this.isManual = true;
                 case PARTICLE_WITH_VELOCITY -> {
@@ -308,15 +311,44 @@ public class ParticleEmitter implements MolangInstance {
         return localSpace;
     }
 
+    /// 本地空间的统一缩放。
+    ///
+    /// 本地空间粒子挂在被缩放的实体/骨骼上时，[#local2World] 会把本地空间矩阵的缩放作用到粒子上，
+    /// 渲染大小也必须乘上同一个系数，否则会出现「粒子位置被放大、贴图大小不变」。
+    ///
+    /// 非等比缩放取三个轴缩放系数的几何平均值（体积等效的等比缩放）。
+    /// 没有本地空间（或矩阵退化）时返回 1。
+    public final float getLocalSpaceScale() {
+        return localSpaceScale;
+    }
+
     private static final Quaternionf spaceRotation = new Quaternionf();
+    private static final Vector3f localSpaceAxes = new Vector3f();
+
+    private static float computeLocalSpaceScale(@Nullable Matrix4x3f space) {
+        if (space == null) return 1.0F;
+        space.getScale(localSpaceAxes);
+        float product = localSpaceAxes.x * localSpaceAxes.y * localSpaceAxes.z;
+        if (!Float.isFinite(product) || product < 0.0F) return 1.0F;
+        return (float) Math.cbrt(product);
+    }
 
     /// 本地空间 -> 世界空间的旋转。
     ///
     /// 返回 null 表示粒子的朝向本来就定义在世界空间中（不是本地空间，或未启用 [EmitterPreset#localRotation]）。
     public final @Nullable Quaternionf getLocalSpaceRotation() {
         if (localSpace != null && preset.localRotation) {
-            localSpace.getNormalizedRotation(spaceRotation);
-            return spaceRotation;
+            // localSpace 的线性部分含实体/骨骼缩放。getNormalizedRotation 只适用于纯旋转矩阵，
+            // 直接把带缩放的矩阵传进去会把缩放混进四元数：缩放不为 1 时提取出的旋转角是错的
+            // （缩放越大、骨骼转角越大误差越大），表现为粒子贴图朝向乱转、边缘穿出方块。
+            // getUnnormalizedRotation 会先按轴归一化，只保留旋转。
+            localSpace.getUnnormalizedRotation(spaceRotation);
+            float lengthSq = spaceRotation.lengthSquared();
+            if (!Float.isFinite(lengthSq) || lengthSq < 1.0E-12F) {
+                // 矩阵退化（例如缩放为 0）：不做旋转，避免 NaN 传到顶点
+                return null;
+            }
+            return spaceRotation.normalize();
         }
         return null;
     }
@@ -327,6 +359,7 @@ public class ParticleEmitter implements MolangInstance {
 
     public final void setLocalSpace(@Nullable Matrix4x3f space, boolean updatePos) {
         this.localSpace = space;
+        this.localSpaceScale = computeLocalSpaceScale(space);
         if (updatePos) {
             if (attached == null) {
                 updatePos(getX(), getY(), getZ());
