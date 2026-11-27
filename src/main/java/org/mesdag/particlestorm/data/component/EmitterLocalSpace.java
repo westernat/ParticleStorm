@@ -21,13 +21,21 @@ import java.util.List;
 /// Note that `rotation` = true and `position` = false is an invalid option.
 ///
 /// `velocity` will add the emitter's velocity to the initial particle velocity.
-public record EmitterLocalSpace(boolean position, boolean rotation, boolean velocity) implements IEmitterComponent {
+///
+/// `scale` will follow the local space's scale
+public record EmitterLocalSpace(boolean position, boolean rotation, boolean velocity, boolean scale) implements IEmitterComponent {
     public static final ResourceLocation ID = ResourceLocation.withDefaultNamespace("emitter_local_space");
     public static final Codec<EmitterLocalSpace> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.BOOL.optionalFieldOf("position", false).forGetter(EmitterLocalSpace::position),
             Codec.BOOL.optionalFieldOf("rotation", false).forGetter(EmitterLocalSpace::rotation),
-            Codec.BOOL.optionalFieldOf("velocity", false).forGetter(EmitterLocalSpace::velocity)
+            Codec.BOOL.optionalFieldOf("velocity", false).forGetter(EmitterLocalSpace::velocity),
+            Codec.BOOL.optionalFieldOf("scale", true).forGetter(EmitterLocalSpace::scale)
     ).apply(instance, EmitterLocalSpace::new));
+
+    @Deprecated
+    public EmitterLocalSpace(boolean position, boolean rotation, boolean velocity) {
+        this(position, rotation, velocity, true);
+    }
 
     public EmitterLocalSpace {
         if (rotation && !position) throw new IllegalArgumentException("rotation = true and position = false is an invalid option");
@@ -48,6 +56,7 @@ public record EmitterLocalSpace(boolean position, boolean rotation, boolean velo
         return "EmitterLocalSpace[" +
                 "position=" + position + ", " +
                 "rotation=" + rotation + ", " +
-                "velocity=" + velocity + ']';
+                "velocity=" + velocity + ", " +
+                "scale=" + scale + ']';
     }
 }

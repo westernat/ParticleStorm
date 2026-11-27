@@ -146,6 +146,7 @@
     "particle_editor.minecraft.emitter_local_space.position": "位置",
     "particle_editor.minecraft.emitter_local_space.rotation": "旋转",
     "particle_editor.minecraft.emitter_local_space.velocity": "速度",
+    "particle_editor.minecraft.emitter_local_space.scale": "缩放",
     "particle_editor.minecraft.emitter_initialization.creation_expression": "创建表达式",
     "particle_editor.minecraft.emitter_initialization.per_update_expression": "每次更新表达式",
     "particle_editor.minecraft.particle_initial_speed.mode": "模式",

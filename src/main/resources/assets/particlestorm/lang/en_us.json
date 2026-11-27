@@ -146,6 +146,7 @@
     "particle_editor.minecraft.emitter_local_space.position": "Position",
     "particle_editor.minecraft.emitter_local_space.rotation": "Rotation",
     "particle_editor.minecraft.emitter_local_space.velocity": "Velocity",
+    "particle_editor.minecraft.emitter_local_space.scale": "Scale",
     "particle_editor.minecraft.emitter_initialization.creation_expression": "Creation expression",
     "particle_editor.minecraft.emitter_initialization.per_update_expression": "Per-update expression",
     "particle_editor.minecraft.particle_initial_speed.mode": "Mode",

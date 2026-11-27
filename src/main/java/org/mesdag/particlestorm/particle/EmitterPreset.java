@@ -26,6 +26,7 @@ public class EmitterPreset {
     public boolean localPosition = false;
     public boolean localRotation = false;
     public boolean localVelocity = false;
+    public boolean localScale = true;
     public EmitterLifetimeEvents lifetimeEvents;
 
     /// For custom preset data
@@ -67,6 +68,7 @@ public class EmitterPreset {
                 this.localPosition = localSpace.position();
                 this.localRotation = localSpace.rotation();
                 this.localVelocity = localSpace.velocity();
+                this.localScale = localSpace.scale();
             } else if (component instanceof EmitterLifetimeEvents e) {
                 this.lifetimeEvents = e;
             }

@@ -264,9 +264,11 @@ final class EmitterLocalSpaceGrid extends ComponentGrid {
     private boolean position;
     private boolean rotation;
     private boolean velocity;
+    private boolean scale;
     private final ToggleRow positionRow;
     private final ToggleRow rotationRow;
     private final ToggleRow velocityRow;
+    private final ToggleRow scaleRow;
 
     EmitterLocalSpaceGrid(EditorScreen screen, Font font) {
         super(screen, font);
@@ -283,17 +285,21 @@ final class EmitterLocalSpaceGrid extends ComponentGrid {
             this.velocity = value;
             this.markChanged();
         });
+        this.scaleRow = this.toggle("scale", false, value -> {
+            this.scale = value;
+            this.markChanged();
+        });
     }
 
     @Override
     public BuiltComponent createDefault() {
-        return new BuiltComponent(EmitterLocalSpace.ID, new EmitterLocalSpace(false, false, false));
+        return new BuiltComponent(EmitterLocalSpace.ID, new EmitterLocalSpace(false, false, false, true));
     }
 
     @Override
     public BuiltComponent build() {
         // rotation = true 且 position = false 时构造器会抛异常，由宿主显示错误
-        return new BuiltComponent(EmitterLocalSpace.ID, new EmitterLocalSpace(this.position, this.rotation, this.velocity));
+        return new BuiltComponent(EmitterLocalSpace.ID, new EmitterLocalSpace(this.position, this.rotation, this.velocity, this.scale));
     }
 
     @Override
@@ -302,9 +308,11 @@ final class EmitterLocalSpaceGrid extends ComponentGrid {
         this.position = localSpace.position();
         this.rotation = localSpace.rotation();
         this.velocity = localSpace.velocity();
+        this.scale = localSpace.scale();
         this.positionRow.setValue(this.position);
         this.rotationRow.setValue(this.rotation);
         this.velocityRow.setValue(this.velocity);
+        this.scaleRow.setValue(this.scale);
     }
 }
 
