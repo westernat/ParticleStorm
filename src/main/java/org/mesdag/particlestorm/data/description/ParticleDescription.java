@@ -14,6 +14,7 @@ public record ParticleDescription(ResourceLocation identifier, DescriptionParame
             ParticleStorm.lenientOptionalFieldOf(BuiltInRegistries.PARTICLE_TYPE.byNameCodec(), "type", ParticleStorm.MOLANG).forGetter(ParticleDescription::type)
     ).apply(instance, ParticleDescription::new));
 
+    @Deprecated
     public ParticleDescription(ResourceLocation identifier, DescriptionParameters parameters) {
         this(identifier, parameters, ParticleStorm.MOLANG.get());
     }

@@ -319,7 +319,7 @@ public class ParticleEmitter implements MolangInstance {
     /// 非等比缩放取三个轴缩放系数的几何平均值（体积等效的等比缩放）。
     /// 没有本地空间（或矩阵退化）时返回 1。
     public final float getLocalSpaceScale() {
-        return localSpaceScale;
+        return preset.localScale ? localSpaceScale : 1;
     }
 
     private static final Quaternionf spaceRotation = new Quaternionf();

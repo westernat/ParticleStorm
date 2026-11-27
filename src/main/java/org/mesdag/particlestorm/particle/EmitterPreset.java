@@ -26,6 +26,7 @@ public class EmitterPreset {
     public boolean localPosition = false;
     public boolean localRotation = false;
     public boolean localVelocity = false;
+    public boolean localScale = true;
     public EmitterLifetimeEvents lifetimeEvents;
 
     /// For custom preset data
@@ -61,10 +62,11 @@ public class EmitterPreset {
                     throw new IllegalStateException("Duplicate emitter shape component");
                 }
                 shape = true;
-            } else if (component instanceof EmitterLocalSpace(boolean position, boolean rotation, boolean velocity)) {
+            } else if (component instanceof EmitterLocalSpace(boolean position, boolean rotation, boolean velocity, boolean scale)) {
                 this.localPosition = position;
                 this.localRotation = rotation;
                 this.localVelocity = velocity;
+                this.localScale = scale;
             } else if (component instanceof EmitterLifetimeEvents e) {
                 this.lifetimeEvents = e;
             }
