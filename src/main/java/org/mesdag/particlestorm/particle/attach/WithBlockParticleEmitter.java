@@ -5,7 +5,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.data.event.ParticleEffect;
@@ -17,28 +16,27 @@ public class WithBlockParticleEmitter extends IgnoreRangeParticleEmitter {
 
     protected @Nullable WithBlockParticleEmitter.BlockData blockData;
 
-    public WithBlockParticleEmitter(Level level, Vec3 pos, ResourceLocation particleId, MolangExp expression, boolean ignoreSameBlock, boolean ignoreRange) {
-        super(TYPE, level, pos, particleId, expression, ignoreRange);
+    public WithBlockParticleEmitter(Level level, BlockPos pos, ResourceLocation particleId, MolangExp expression, boolean ignoreSameBlock, boolean ignoreRange) {
+        super(TYPE, level, pos.getCenter(), particleId, expression, ignoreRange);
         initBlock(level, pos, ignoreSameBlock);
     }
 
     public WithBlockParticleEmitter(Level level, CompoundTag tag) {
         super(level, tag);
-        initBlock(level, pos, tag.getBoolean("ignoreSameBlock"));
+        initBlock(level, BlockPos.containing(pos), tag.getBoolean("ignoreSameBlock"));
     }
 
     public WithBlockParticleEmitter(ParticleEmitter parent, ParticleEffect effect) {
         super(parent, effect);
-        initBlock(parent.level, parent.getPosition(), parent instanceof WithBlockParticleEmitter wbpe && wbpe.blockData != null && wbpe.blockData.ignoreSameBlock);
+        initBlock(parent.level, BlockPos.containing(parent.getPosition()), parent instanceof WithBlockParticleEmitter wbpe && wbpe.blockData != null && wbpe.blockData.ignoreSameBlock);
     }
 
-    private void initBlock(Level level, Vec3 pos, boolean ignoreSameBlock) {
-        BlockPos blockPos = BlockPos.containing(pos);
-        BlockState state = level.getBlockState(blockPos);
+    private void initBlock(Level level, BlockPos pos, boolean ignoreSameBlock) {
+        BlockState state = level.getBlockState(pos);
         if (state.isAir()) {
             remove();
         } else {
-            this.blockData = new BlockData(blockPos, state, ignoreSameBlock);
+            this.blockData = new BlockData(pos, state, ignoreSameBlock);
         }
     }
 

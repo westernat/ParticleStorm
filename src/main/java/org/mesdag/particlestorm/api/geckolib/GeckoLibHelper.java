@@ -83,7 +83,12 @@ public final class GeckoLibHelper {
         MolangExp expression = iData.particlestorm$getExpression(attachable.getVariableTable());
         IPSAnimatableInstanceCache cache = IPSAnimatableInstanceCache.of(animatable.getAnimatableInstanceCache());
         for (GeoBone bone : bones) {
-            LocatorValue locator = IPSGeoBone.of(bone).particlestorm$getLocators().get(keyframeData.getLocator());
+            String sl = keyframeData.getLocator();
+            if (sl.isEmpty()) {
+                MolangParticleEngine.attachTo(att, particle, expression);
+                continue;
+            }
+            LocatorValue locator = IPSGeoBone.of(bone).particlestorm$getLocators().get(sl);
             if (locator == null) continue;
             Object2ObjectMap<LocatorValue, IntList> ids = cache.particlestorm$getCachedId();
             IntList integers = ids.computeIfAbsent(locator, l -> new IntArrayList());

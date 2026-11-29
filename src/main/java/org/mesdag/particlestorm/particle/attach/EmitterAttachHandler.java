@@ -11,9 +11,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.fml.ModLoader;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.PSClientConfigs;
 import org.mesdag.particlestorm.ParticleStorm;
@@ -26,7 +28,9 @@ import org.mesdag.particlestorm.particle.ParticleEmitter;
 import java.util.*;
 
 public final class EmitterAttachHandler {
+    @ApiStatus.Internal
     public static final Map<BlockPos, ObjectBooleanPair<WithBlockParticleEmitter>> attachedToBlockEmitters = new Object2ObjectOpenHashMap<>(64);
+    @ApiStatus.Internal
     public static final Queue<IgnoreRangeParticleEmitter> ignoreRangeEmitters = new ArrayDeque<>(64);
 
     private EmitterAttachHandler() {}
@@ -34,12 +38,34 @@ public final class EmitterAttachHandler {
     private static final Map<BlockState, AttachData> stateMap = new Object2ObjectOpenHashMap<>();
     private static final Map<Block, AttachData> blockMap = new Object2ObjectOpenHashMap<>();
 
+    @ApiStatus.Internal
     public static void postEvent() {
         if (stateMap.isEmpty()) {
             ModLoader.get().postEvent(new AttachEmitterToBlockEvent(stateMap, blockMap));
         }
     }
 
+    /// @return successfully emitted the particle
+    public static boolean attachTo(BlockEntity entity, ResourceLocation id, MolangExp exp) {
+        if (entity.getLevel() == null) return false;
+        BlockPos pos = entity.getBlockPos();
+        if (!ableToAddEmitter()) {
+            ObjectBooleanPair<WithBlockParticleEmitter> pair = attachedToBlockEmitters.remove(pos);
+            if (pair != null) {
+                pair.left().remove();
+            }
+            return false;
+        }
+        ObjectBooleanPair<WithBlockParticleEmitter> pair = attachedToBlockEmitters.get(pos);
+        if (pair == null) {
+            WithBlockParticleEmitter emitter = new WithBlockParticleEmitter(entity.getLevel(), entity.getBlockPos(), id, exp, true, true);
+            MolangParticleEngine._addEmitter(emitter);
+            attachedToBlockEmitters.put(pos.immutable(), new ObjectBooleanImmutablePair<>(emitter, true));
+        }
+        return true;
+    }
+
+    /// @return allows vanilla particle when reach limit
     public static boolean attachTo(Block block, BlockState state, Level level, BlockPos pos) {
         if (!ableToAddEmitter()) {
             ObjectBooleanPair<WithBlockParticleEmitter> pair = attachedToBlockEmitters.remove(pos);
@@ -60,6 +86,7 @@ public final class EmitterAttachHandler {
         return pair.rightBoolean();
     }
 
+    @ApiStatus.Internal
     public static void tick(Camera camera) {
         if (!attachedToBlockEmitters.isEmpty()) {
             Iterator<ObjectBooleanPair<WithBlockParticleEmitter>> iterator = attachedToBlockEmitters.values().iterator();
@@ -127,6 +154,7 @@ public final class EmitterAttachHandler {
         return false;
     }
 
+    @ApiStatus.Internal
     public static void clearEmitters() {
         attachedToBlockEmitters.clear();
     }
@@ -155,7 +183,7 @@ public final class EmitterAttachHandler {
         @Override
         public @Nullable WithBlockParticleEmitter apply(Level level, BlockPos pos, BlockState state) {
             if (disabled) return null;
-            return new WithBlockParticleEmitter(level, pos.getCenter(), particleId, expression.apply(level, pos, state), ignoreSameBlock, ignoreRange);
+            return new WithBlockParticleEmitter(level, pos, particleId, expression.apply(level, pos, state), ignoreSameBlock, ignoreRange);
         }
 
         public static class Wrapped extends AttachData {
