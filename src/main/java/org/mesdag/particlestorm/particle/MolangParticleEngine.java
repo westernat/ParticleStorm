@@ -22,6 +22,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.fml.ModLoader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +34,8 @@ import org.mesdag.particlestorm.data.DefinedParticleEffect;
 import org.mesdag.particlestorm.data.description.DescriptionMaterial;
 import org.mesdag.particlestorm.data.description.DescriptionParameters;
 import org.mesdag.particlestorm.data.description.ParticleDescription;
+import org.mesdag.particlestorm.data.molang.MolangExp;
+import org.mesdag.particlestorm.particle.attach.EmitterAttachHandler;
 import org.mesdag.particlestorm.particle.screen.IParticleManagerScreen;
 import org.mesdag.particlestorm.particle.screen.ScreenParticleEmitter;
 
@@ -162,10 +165,10 @@ public final class MolangParticleEngine extends MolangParticleManager implements
         INSTANCE.removeEmitter(id);
     }
 
-    public boolean addTrackedEmitter(Entity entity, ResourceLocation particleId) {
+    public boolean addTrackedEmitter(Entity entity, ResourceLocation particleId, MolangExp expression) {
         var queue = tracker.computeIfAbsent(entity, e -> new Object2ObjectLinkedOpenHashMap<>());
         if (!queue.isEmpty() && queue.containsKey(particleId)) return false;
-        ParticleEmitter emitter = new ParticleEmitter(entity.level(), entity.position(), particleId);
+        ParticleEmitter emitter = new ParticleEmitter(entity.level(), entity.position(), particleId, expression);
         addEmitter(emitter);
         emitter.attachEntity(entity);
         queue.put(particleId, emitter);
@@ -173,6 +176,19 @@ public final class MolangParticleEngine extends MolangParticleManager implements
             queue.removeFirst();
         }
         return true;
+    }
+
+    public boolean addTrackedEmitter(Entity entity, ResourceLocation particleId) {
+        return addTrackedEmitter(entity, particleId, MolangExp.EMPTY);
+    }
+
+    public static boolean attachTo(ParticleEmitterAttachable attachable, ResourceLocation id, MolangExp exp) {
+        if (attachable instanceof Entity entity) {
+            return INSTANCE.addTrackedEmitter(entity, id, exp);
+        } else if (attachable instanceof BlockEntity entity) {
+            return EmitterAttachHandler.attachTo(entity, id, exp);
+        }
+        return false;
     }
 
     @Override
