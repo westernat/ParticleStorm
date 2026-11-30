@@ -37,7 +37,6 @@ import org.mesdag.particlestorm.api.IntAllocator;
 import org.mesdag.particlestorm.api.RegisterCustomEmitterTypeEvent;
 
 import java.util.ArrayDeque;
-import java.util.Iterator;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.function.Predicate;
@@ -46,6 +45,11 @@ public class MolangParticleManager {
     /// 所有新建的发射器都先进这个队列，tick 开始时统一并入 `emitters`：
     /// tick 期间（事件节点里发射粒子）不会破坏正在遍历的 fastutil 迭代器，tick 外的添加也只是延迟一帧生效。
     protected final Queue<ParticleEmitter> emittersToAdd = new ArrayDeque<>();
+    /// `emittersToAdd` 的 id → 发射器索引。
+    ///
+    /// [org.mesdag.particlestorm.api.geckolib.GeckoLibHelper#processParticleEffect] 在**渲染线程**每帧都会用 id 反查发射器；
+    /// 只扫队列的话，队列一长就是每帧 O(n)。这里把 pending 发射器也建成 O(1) 索引。
+    protected final Int2ObjectOpenHashMap<ParticleEmitter> pendingEmitters = new Int2ObjectOpenHashMap<>();
     protected final Int2ObjectOpenHashMap<ParticleEmitter> emitters = new Int2ObjectOpenHashMap<>();
     protected final Int2ObjectOpenHashMap<Queue<IMolangParticleInstance>> particlesForEmitter = new Int2ObjectOpenHashMap<>();
     protected final Queue<IMolangParticleInstance> particlesToAdd = new ArrayDeque<>();
@@ -67,6 +71,7 @@ public class MolangParticleManager {
         if (!emittersToAdd.isEmpty()) {
             ParticleEmitter emitter;
             while ((emitter = emittersToAdd.poll()) != null) {
+                pendingEmitters.remove(emitter.id);
                 emitters.put(emitter.id, emitter);
             }
         }
@@ -145,6 +150,7 @@ public class MolangParticleManager {
         emitter.id = allocator.allocate();
         // 所有新建发射器都先进队列，tick 开始时统一并入 `emitters`
         emittersToAdd.add(emitter);
+        pendingEmitters.put(emitter.id, emitter);
     }
 
     /// 丢弃还没并入的发射器（清场/重置时用，避免 id 泄漏）。
@@ -154,6 +160,7 @@ public class MolangParticleManager {
             emitter.onRemove();
             allocator.release(emitter.id);
         }
+        pendingEmitters.clear();
     }
 
     public void loadEmitter(Level level, int id, CompoundTag tag) {
@@ -174,19 +181,15 @@ public class MolangParticleManager {
             return removed;
         }
         // 可能还在待加入队列里（新建发射器先入队、tick 开始才并入）
-        Iterator<ParticleEmitter> iterator = this.emittersToAdd.iterator();
-        while (iterator.hasNext()) {
-            ParticleEmitter pending = iterator.next();
-            if (pending.id != id) {
-                continue;
-            }
-            iterator.remove();
-            pending.onRemove();
-            allocator.release(id);
-            particlesForEmitter.remove(id);
-            return pending;
+        ParticleEmitter pending = pendingEmitters.remove(id);
+        if (pending == null) {
+            return null;
         }
-        return null;
+        emittersToAdd.remove(pending);
+        pending.onRemove();
+        allocator.release(id);
+        particlesForEmitter.remove(id);
+        return pending;
     }
 
     /// 清空场景：移除全部发射器并回收 id，同时丢弃已生成与待生成的粒子队列（不动 allocator 本身）。
@@ -234,15 +237,7 @@ public class MolangParticleManager {
 
     public @Nullable ParticleEmitter getEmitter(int id) {
         ParticleEmitter emitter = emitters.get(id);
-        if (emitter != null) {
-            return emitter;
-        }
-        for (ParticleEmitter pending : emittersToAdd) {
-            if (pending.id == id) {
-                return pending;
-            }
-        }
-        return null;
+        return emitter != null ? emitter : pendingEmitters.get(id);
     }
 
     public @Nullable Queue<IMolangParticleInstance> getParticlesForEmitter(ParticleEmitter emitter) {
