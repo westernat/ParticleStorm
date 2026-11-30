@@ -102,7 +102,7 @@ public record ParticleAppearanceBillboard(FloatMolangExp2 size, FaceCameraMode f
             if (direction.mode == Direction.Mode.CUSTOM_DIRECTION) {
                 float[] values = direction.customDirection.calculate(instance);
                 instance.getFacingDirection().set(values[0], values[1], values[2]).normalize();
-            } else if (Mth.length(instance.getXd(), instance.getYd(), instance.getZd()) >= direction.minSpeedThreshold) {
+            } else if (Mth.length(instance.getXd(), instance.getYd(), instance.getZd()) >= direction.minSpeedThreshold * instance.getInvTickRate()) {
                 instance.getFacingDirection().set(instance.getXd(), instance.getYd(), instance.getZd()).normalize();
             }
         }
