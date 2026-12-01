@@ -51,7 +51,7 @@ public record ParticleMotionParametric(FloatMolangExp3 relativePosition, FloatMo
     private static final Vector3f vec = new Vector3f();
 
     @Override
-    public void update(IMolangParticleInstance instance) {
+    public void apply(IMolangParticleInstance instance) {
         if (relativePosition != FloatMolangExp3.ZERO) {
             vec.set(relativePosition.calculate(instance));
             ParticleEmitter emitter = instance.getEmitter();
@@ -74,6 +74,11 @@ public record ParticleMotionParametric(FloatMolangExp3 relativePosition, FloatMo
         if (rotation != FloatMolangExp.ZERO) {
             instance.setZRot(rotation.calculate(instance));
         }
+    }
+
+    @Override
+    public void update(IMolangParticleInstance instance) {
+        apply(instance);
     }
 
     @Override
