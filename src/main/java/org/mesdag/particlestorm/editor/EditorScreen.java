@@ -134,6 +134,9 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
 
     private int dragging = DRAG_NONE;
     private List<ResourceLocation> particleIds = List.of();
+    /// 上次在编辑器里选中的粒子；只在 JVM 生命周期内记住，不写配置。
+    @Nullable
+    private static ResourceLocation lastSelectedParticle;
     @Nullable ResourceLocation selectedParticle;
     /// 编辑器缓存的完整效果副本（当前编辑中的文档）；修改只在编辑器内生效，暂不写回引擎。
     @Nullable DefinedParticleEffect effect;
@@ -231,9 +234,12 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
         this.particleIds = ids;
 
         this.resetView();
-        // 先缓存效果，再发射
-        this.effect = MolangParticleEngine.INSTANCE.id2Effect().get(DEFAULT_PARTICLE);
-        this.spawnEmitter(DEFAULT_PARTICLE);
+        this.loadedDropdown.setSearchable(true);
+        ResourceLocation initial = lastSelectedParticle != null && this.particleIds.contains(lastSelectedParticle)
+                ? lastSelectedParticle
+                : DEFAULT_PARTICLE;
+        this.selectLoaded(initial);
+        this.loadedDropdown.open();
     }
 
     @Override
@@ -409,6 +415,7 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
             this.manager.addEmitter(new EditorParticleEmitter(this.minecraft.level, this.sceneOrigin, particle, MolangExp.EMPTY,
                     this.effect, this.variablesMap()));
             this.selectedParticle = particle;
+            lastSelectedParticle = particle;
             this.error = null;
         } catch (RuntimeException e) {
             this.error = Component.literal(e.getMessage());
@@ -668,7 +675,14 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
             return true;
         }
         if (button == 0 && this.loadedDropdown.isOpen()) {
-            this.selectLoaded(this.loadedDropdown.hitTest(mouseX, mouseY));
+            if (this.loadedDropdown.mouseClicked(mouseX, mouseY, button)) {
+                return true;
+            }
+            int index = this.loadedDropdown.hitTest(mouseX, mouseY);
+            String item = this.loadedDropdown.item(index);
+            if (item != null) {
+                this.selectLoaded(ResourceLocation.tryParse(item));
+            }
             this.loadedDropdown.close();
             return true;
         }
@@ -731,6 +745,9 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
             this.atlasViewer.mouseDragged(mouseX, mouseY, button, dragX, dragY);
             return true;
         }
+        if (this.loadedDropdown.mouseDragged(mouseX, mouseY)) {
+            return true;
+        }
         MolangEditBox editingBox = this.editingVariableBox();
         if (editingBox != null && editingBox.mouseDragged(mouseX, mouseY, 0, 0, 0)) {
             return true;
@@ -775,6 +792,7 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
             this.atlasViewer.mouseReleased(mouseX, mouseY, button);
             return true;
         }
+        this.loadedDropdown.mouseReleased();
         MolangEditBox editingBox = this.editingVariableBox();
         if (editingBox != null) {
             editingBox.mouseReleased(mouseX, mouseY, 0);
@@ -817,6 +835,10 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
         // 图集查看器：ESC 关闭，其余按键交给它的搜索框（避免漏到页签的编辑框里）
         if (this.atlasViewer != null) {
             this.atlasViewer.keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        if (this.loadedDropdown.isSearchFocused()) {
+            this.loadedDropdown.keyPressed(keyCode, scanCode, modifiers);
             return true;
         }
         // 变量表面板打开时优先处理（ESC 收起面板；正在编辑的框 ENTER 提交 / ESC 取消）
@@ -867,6 +889,9 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
     public boolean charTyped(char codePoint, int modifiers) {
         if (this.atlasViewer != null) {
             return this.atlasViewer.charTyped(codePoint, modifiers);
+        }
+        if (this.loadedDropdown.isSearchFocused() && this.loadedDropdown.charTyped(codePoint, modifiers)) {
+            return true;
         }
         MolangEditBox editingBox = this.editingVariableBox();
         if (editingBox != null && editingBox.charTyped(codePoint, modifiers)) {
@@ -1116,11 +1141,12 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
         this.tabs.get(this.activeTabIndex).closeEditing();
     }
 
-    private void selectLoaded(int index) {
-        if (index < 0 || index >= this.particleIds.size()) {
+    private void selectLoaded(@Nullable ResourceLocation id) {
+        if (id == null || !this.particleIds.contains(id)) {
             return;
         }
-        ResourceLocation id = this.particleIds.get(index);
+        this.selectedParticle = id;
+        lastSelectedParticle = id;
         // 换粒子：先更新缓存，再清除场景并重新发射；自定义变量属于旧文档，换文档时清空
         this.effect = MolangParticleEngine.INSTANCE.id2Effect().get(id);
         this.clearVariables();
@@ -1282,6 +1308,7 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
             ids.sort(Comparator.comparing(ResourceLocation::toString));
             this.particleIds = ids;
             this.selectedParticle = id;
+            lastSelectedParticle = id;
             this.manager.clearScene();
             this.spawnEmitter(id);
             this.status = Component.translatable("particle_editor.file.saved", id.toString());

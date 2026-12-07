@@ -12,7 +12,6 @@ import org.mesdag.particlestorm.data.DefinedParticleEffect;
 import org.mesdag.particlestorm.data.component.*;
 import org.mesdag.particlestorm.data.curve.ParticleCurve;
 import org.mesdag.particlestorm.data.description.DescriptionMaterial;
-import org.mesdag.particlestorm.data.event.NodeMolangExp;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.data.molang.VariableTable;
@@ -29,7 +28,7 @@ public class ParticlePreset {
     public ParticleRenderType renderType;
     public FaceCameraMode facingCameraMode;
     public boolean environmentLighting;
-    public ParticleLifeTimeEvents lifeTimeEvents;
+    public @Nullable ParticleLifeTimeEvents lifeTimeEvents;
     public List<ParticleMotionCollision.Event> collisionEvents = List.of();
     public float invTextureWidth;
     public float invTextureHeight;
@@ -41,7 +40,7 @@ public class ParticlePreset {
     /// For custom preset data
     protected Map<Class<?>, Object> tickets;
 
-    public ParticlePreset(DefinedParticleEffect effect) throws IllegalStateException {
+    public ParticlePreset(DefinedParticleEffect effect) {
         this.effect = effect;
         DescriptionMaterial material = effect.description.parameters().material();
         if (material == DescriptionMaterial.TERRAIN_SHEET) {
@@ -77,16 +76,10 @@ public class ParticlePreset {
         MolangParser parser = new MolangParser(table);
         if (motionCollision != null) {
             this.collisionEvents = motionCollision.events();
-            for (ParticleMotionCollision.Event event : collisionEvents) {
-                Map<String, IEventNode> nodes = effect.events.get(event.event());
-                if (nodes == null) {
-                    throw new IllegalStateException("Unknown event id: " + event.event());
-                }
-                for (IEventNode node : nodes.values()) {
-                    if (node instanceof NodeMolangExp exp) {
-                        exp.compile(parser);
-                    }
-                }
+        }
+        for (Map<String, IEventNode> map : effect.events.values()) {
+            for (IEventNode node : map.values()) {
+                node.doCompile(parser);
             }
         }
         this.motionDynamic = effect.components.containsKey(ParticleMotionDynamic.ID);

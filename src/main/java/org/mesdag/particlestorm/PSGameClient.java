@@ -220,7 +220,6 @@ public final class PSGameClient {
 
     private static void registerEventNodes() {
         IEventNode.register("sequence", EventSequence.CODEC);
-        IEventNode.register("weight", EventRandomize.Weight.CODEC);
         IEventNode.register("randomize", EventRandomize.CODEC);
         IEventNode.register("particle_effect", ParticleEffect.CODEC);
         IEventNode.register("sound_effect", SoundEffect.CODEC);

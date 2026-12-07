@@ -87,6 +87,7 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
         ParticlePreset particlePreset = instance.getPreset();
         if (particlePreset.initialization != null) {
             particlePreset.initialization.perRenderExpression().calculate(instance);
+            particlePreset.initialization.perUpdateExpression().calculate(instance);
         }
 
         Vector3f position = new Vector3f();

@@ -7,6 +7,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.random.WeightedEntry;
+import net.minecraft.util.random.WeightedRandomList;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.api.IEventNode;
 import org.mesdag.particlestorm.data.DefinedParticleEffect;
@@ -241,29 +243,6 @@ final class EventsTab extends EditorTab {
         }
     }
 
-    private static final class WeightDraft extends NodeDraft {
-        int value = 1;
-
-        WeightDraft() {
-            super("weight");
-        }
-
-        @Override
-        String type() {
-            return "weight";
-        }
-
-        @Override
-        IEventNode build() {
-            return new EventRandomize.Weight(Math.max(1, this.value));
-        }
-
-        @Override
-        String summary() {
-            return "weight: " + this.value;
-        }
-    }
-
     private static final class RandomizeEntry {
         int weight = 1;
         NodeDraft node;
@@ -288,14 +267,13 @@ final class EventsTab extends EditorTab {
 
         @Override
         IEventNode build() {
-            List<Map<String, IEventNode>> list = new ArrayList<>();
+            List<WeightedEntry.Wrapper<Map<String, IEventNode>>> list = new ArrayList<>();
             for (RandomizeEntry entry : this.entries) {
                 Map<String, IEventNode> map = new LinkedHashMap<>();
-                map.put("weight", new EventRandomize.Weight(Math.max(1, entry.weight)));
                 map.put(entry.node.key, entry.node.build());
-                list.add(map);
+                list.add(WeightedEntry.wrap(map, Math.max(1, entry.weight)));
             }
-            return new EventRandomize(list);
+            return new EventRandomize(WeightedRandomList.create(list));
         }
 
         @Override
@@ -388,15 +366,12 @@ final class EventsTab extends EditorTab {
         }
         if (node instanceof EventRandomize randomize) {
             RandomizeDraft draft = new RandomizeDraft();
-            for (Map<String, IEventNode> map : randomize.nodes) {
+            for (WeightedEntry.Wrapper<Map<String, IEventNode>> wrapper : randomize.nodes().unwrap()) {
                 RandomizeEntry entry = new RandomizeEntry();
+                entry.weight = wrapper.getWeight().asInt();
                 List<NodeDraft> others = new ArrayList<>();
-                for (Map.Entry<String, IEventNode> e : map.entrySet()) {
-                    if (e.getKey().equals("weight") && e.getValue() instanceof EventRandomize.Weight weight) {
-                        entry.weight = weight.value();
-                    } else {
-                        others.add(fromNode(e.getValue()));
-                    }
+                for (IEventNode child : wrapper.getData().values()) {
+                    others.add(fromNode(child));
                 }
                 if (others.size() == 1) {
                     entry.node = others.get(0);
@@ -407,11 +382,6 @@ final class EventsTab extends EditorTab {
                 }
                 draft.entries.add(entry);
             }
-            return draft;
-        }
-        if (node instanceof EventRandomize.Weight weight) {
-            WeightDraft draft = new WeightDraft();
-            draft.value = weight.value();
             return draft;
         }
         return new LogDraft(String.valueOf(node));
@@ -662,16 +632,6 @@ final class EventsTab extends EditorTab {
                 this.rowsDirty = true;
                 this.markDirty();
             }));
-        } else if (node instanceof WeightDraft weight) {
-            this.rows.add(new ComponentGrid.TextRow(this.screen, this.font,
-                    () -> eventLabel("weight"), String.valueOf(weight.value), text -> {
-                try {
-                    weight.value = Math.max(1, Integer.parseInt(text.trim()));
-                } catch (NumberFormatException ignored) {
-                    weight.value = 1;
-                }
-                this.markDirty();
-            }));
         } else if (node instanceof SequenceDraft sequence) {
             this.rows.add(new ComponentGrid.ButtonRow(this.screen, this.font,
                     "> " + eventLabel("children") + " (" + sequence.children.size() + ")",
@@ -776,7 +736,6 @@ final class EventsTab extends EditorTab {
             case "particle_effect" -> new ParticleEffectDraft("minecraft:missing", ParticleEffect.Type.EMITTER.ordinal(), "", List.of());
             case "sequence" -> new SequenceDraft();
             case "randomize" -> new RandomizeDraft();
-            case "weight" -> new WeightDraft();
             default -> new LogDraft("");
         };
         frame.either.ifRight(entries -> {
