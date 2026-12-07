@@ -10,6 +10,7 @@ import org.mesdag.particlestorm.api.IEventNode;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.MolangInstance;
 import org.mesdag.particlestorm.data.molang.MolangExp;
+import org.mesdag.particlestorm.data.molang.compiler.MolangParser;
 
 import java.util.function.Function;
 
@@ -50,5 +51,10 @@ public final class NodeMolangExp extends MolangExp implements IEventNode {
                 ParticleStorm.LOGGER.info("{}[{},{},{}]: {}={}", instance.getIdentity(), vector3f.x, vector3f.y, vector3f.z, expStr, v);
             }
         }
+    }
+
+    @Override
+    public void doCompile(MolangParser parser) {
+        compile(parser);
     }
 }

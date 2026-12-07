@@ -2,6 +2,7 @@ package org.mesdag.particlestorm.api;
 
 import com.mojang.serialization.Codec;
 import org.mesdag.particlestorm.data.event.EventLog;
+import org.mesdag.particlestorm.data.molang.compiler.MolangParser;
 
 import java.util.Hashtable;
 import java.util.Map;
@@ -11,6 +12,8 @@ public interface IEventNode {
     Map<String, Codec<IEventNode>> MAP = new Hashtable<>();
 
     void execute(MolangInstance instance);
+
+    default void doCompile(MolangParser parser) {}
 
     @SuppressWarnings("unchecked")
     static <T extends IEventNode> Codec<T> getCodec(String name) {

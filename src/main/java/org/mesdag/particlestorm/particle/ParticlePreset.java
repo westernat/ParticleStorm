@@ -12,7 +12,6 @@ import org.mesdag.particlestorm.data.DefinedParticleEffect;
 import org.mesdag.particlestorm.data.component.*;
 import org.mesdag.particlestorm.data.curve.ParticleCurve;
 import org.mesdag.particlestorm.data.description.DescriptionMaterial;
-import org.mesdag.particlestorm.data.event.NodeMolangExp;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.data.molang.VariableTable;
@@ -29,7 +28,7 @@ public class ParticlePreset {
     public ParticleRenderType renderType;
     public FaceCameraMode facingCameraMode;
     public boolean environmentLighting;
-    public ParticleLifeTimeEvents lifeTimeEvents;
+    public @Nullable ParticleLifeTimeEvents lifeTimeEvents;
     public List<ParticleMotionCollision.Event> collisionEvents = List.of();
     public float invTextureWidth;
     public float invTextureHeight;
@@ -41,7 +40,7 @@ public class ParticlePreset {
     /// For custom preset data
     protected Map<Class<?>, Object> tickets;
 
-    public ParticlePreset(DefinedParticleEffect effect) throws IllegalStateException {
+    public ParticlePreset(DefinedParticleEffect effect) {
         this.effect = effect;
         DescriptionMaterial material = effect.description.parameters().material();
         if (material == DescriptionMaterial.TERRAIN_SHEET) {
@@ -70,23 +69,17 @@ public class ParticlePreset {
             this.invTextureWidth = 1;
             this.invTextureHeight = 1;
         }
-        this.environmentLighting = effect.components.containsValue(ParticleAppearanceLighting.INSTANCE);
+        this.environmentLighting = effect.components.containsKey(ParticleAppearanceLighting.ID);
         this.lifeTimeEvents = (ParticleLifeTimeEvents) effect.components.get(ParticleLifeTimeEvents.ID);
         ParticleMotionCollision motionCollision = (ParticleMotionCollision) effect.components.get(ParticleMotionCollision.ID);
-        VariableTable table = new VariableTable(addDefaultVariables(), null);
-        MolangParser parser = new MolangParser(table);
         if (motionCollision != null) {
             this.collisionEvents = motionCollision.events();
-            for (ParticleMotionCollision.Event event : collisionEvents) {
-                Map<String, IEventNode> nodes = effect.events.get(event.event());
-                if (nodes == null) {
-                    throw new IllegalStateException("Unknown event id: " + event.event());
-                }
-                for (IEventNode node : nodes.values()) {
-                    if (node instanceof NodeMolangExp exp) {
-                        exp.compile(parser);
-                    }
-                }
+        }
+        VariableTable table = new VariableTable(addDefaultVariables(), null);
+        MolangParser parser = new MolangParser(table);
+        for (Map<String, IEventNode> map : effect.events.values()) {
+            for (IEventNode node : map.values()) {
+                node.doCompile(parser);
             }
         }
         this.motionDynamic = effect.components.containsKey(ParticleMotionDynamic.ID);
@@ -102,11 +95,6 @@ public class ParticlePreset {
                 }
             });
             String name = applyPrefixAliases(curveKey, "variable.", "v.");
-            // 变量值**不闭包捕获**这里的 `curve`：组件表达式编译一次就把这个 Variable 焊死在表达式树里，
-            // 而编辑器换曲线时只重建 `DefinedParticleEffect` 外壳（`effect.components` 原样复用），
-            // 捕获旧曲线会让「改曲线后引用它的组件（广告牌外观等）永远读旧值」。
-            // 这里按曲线名去**实例所属预设**的 `effect#curves` 里现查：编辑器重新发射换了曲线，旧表达式也能读到新曲线；
-            // 非粒子实例（发射器侧求值）拿不到粒子预设，退回构建时的那条曲线。
             table.table.put(name, new Variable(name, p -> {
                 if (p instanceof IMolangParticleInstance particle) {
                     ParticleCurve latest = particle.getPreset().effect.curves.get(curveKey);
