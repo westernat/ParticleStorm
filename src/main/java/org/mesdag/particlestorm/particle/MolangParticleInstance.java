@@ -57,7 +57,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     protected final float scaleV;
     protected float[] billboardSize = new float[2];
     /// 碰撞半径，见 [#getCollisionRadius()]。
-    /// 以前借用 [Particle#quadSize]，现在 [Particle#quadSize] 专门表示渲染缩放。
+    /// 以前借用 [net.minecraft.client.particle.SingleQuadParticle#quadSize]，现在专门表示渲染缩放。
     protected float collisionRadius;
     protected float[] uvSize;
     protected float[] uvStep;
@@ -72,7 +72,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     public MolangParticleInstance(ParticlePreset preset, ClientLevel level, double x, double y, double z, ExtendMutableSpriteSet sprites) {
         super(level, x, y, z);
         this.friction = 1.0F;
-        this.quadSize = 1.0F; // 渲染缩放，见 getRenderScale()
+        this.quadSize = 1.0F; /// 渲染缩放，见 [#getRenderScale]
         this.preset = preset;
         setSprite(sprites.get(preset.effect.description.parameters().texture()));
         this.invOx = ((IPSTextureAtlasSprite) sprite).particlestorm$getInvOx();
@@ -255,7 +255,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
 
     @Override
     public void setParticleGroup(ParticleGroup group) {
-        this.particleGroup = Optional.ofNullable(group);
+        this.particleGroup = Optional.of(group);
     }
 
     @Override
@@ -573,7 +573,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
 
     @Override
     public void remove() {
-        if (preset.lifeTimeEvents != null) {
+        if (!removed && preset.lifeTimeEvents != null) {
             preset.lifeTimeEvents.onExpiration(this);
         }
         super.remove();

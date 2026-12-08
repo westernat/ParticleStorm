@@ -34,9 +34,9 @@ import software.bernie.geckolib.animation.keyframe.event.data.ParticleKeyframeDa
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.loading.json.raw.LocatorValue;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class GeckoLibHelper {
     static DeferredHolder<BlockEntityType<?>, BlockEntityType<TestBlock.Entity>> TEST_ENTITY;
@@ -173,20 +173,14 @@ public final class GeckoLibHelper {
         }
     }
 
-    private static final List<Runnable> runners = new ArrayList<>();
+    private static final AtomicInteger reloadGeneration = new AtomicInteger();
 
-    public static void addReloadCallback(Runnable runner) {
-        runners.add(runner);
-    }
-
-    public static void clearReloadCallbacks() {
-        runners.clear();
+    public static int getReloadGeneration() {
+        return reloadGeneration.get();
     }
 
     public static void afterReload() {
-        for (Runnable runner : runners) {
-            runner.run();
-        }
+        reloadGeneration.incrementAndGet();
     }
 
     public static class LocatorState {

@@ -9,9 +9,6 @@ import org.mesdag.particlestorm.mixed.IPSAnimatableInstanceCache;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import software.bernie.geckolib.loading.json.raw.LocatorValue;
 
 import java.util.Map;
@@ -23,13 +20,17 @@ public abstract class AnimatableInstanceCacheMixin implements IPSAnimatableInsta
     private Object2ObjectMap<LocatorValue, IntList> particlestorm$cachedId;
     @Unique
     private Map<LocatorValue, GeckoLibHelper.LocatorState> particlestorm$transform;
+    @Unique
+    private int particlestorm$reloadGeneration;
 
-    @Inject(method = "<init>", at = @At("TAIL"))
-    private void addRunner(CallbackInfo ci) {
-        GeckoLibHelper.addReloadCallback(() -> {
-            if (particlestorm$cachedId != null) particlestorm$cachedId.clear();
-            if (particlestorm$transform != null) particlestorm$transform.clear();
-        });
+    @Unique
+    private void particlestorm$invalidateIfReloaded() {
+        int generation = GeckoLibHelper.getReloadGeneration();
+        if (particlestorm$reloadGeneration != generation) {
+            this.particlestorm$reloadGeneration = generation;
+            particlestorm$cachedId.clear();
+            particlestorm$transform.clear();
+        }
     }
 
     @Override
@@ -37,6 +38,7 @@ public abstract class AnimatableInstanceCacheMixin implements IPSAnimatableInsta
         if (particlestorm$cachedId == null) {
             this.particlestorm$cachedId = new Object2ObjectOpenHashMap<>();
         }
+        particlestorm$invalidateIfReloaded();
         return particlestorm$cachedId;
     }
 
@@ -45,6 +47,7 @@ public abstract class AnimatableInstanceCacheMixin implements IPSAnimatableInsta
         if (particlestorm$transform == null) {
             this.particlestorm$transform = new Object2ObjectOpenHashMap<>();
         }
+        particlestorm$invalidateIfReloaded();
         particlestorm$transform.put(locator, new GeckoLibHelper.LocatorState(locator));
     }
 
@@ -53,6 +56,7 @@ public abstract class AnimatableInstanceCacheMixin implements IPSAnimatableInsta
         if (particlestorm$transform == null) {
             this.particlestorm$transform = new Object2ObjectOpenHashMap<>();
         }
+        particlestorm$invalidateIfReloaded();
         return particlestorm$transform.get(locator);
     }
 }

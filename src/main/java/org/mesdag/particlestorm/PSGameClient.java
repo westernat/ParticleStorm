@@ -112,9 +112,6 @@ public final class PSGameClient {
     @SubscribeEvent
     public static void clientNetwork$LoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         EmitterAttachHandler.clearEmitters();
-        if (ParticleStorm.GECKOLIB_LOADED) {
-            GeckoLibHelper.clearReloadCallbacks();
-        }
     }
 
     @SubscribeEvent
