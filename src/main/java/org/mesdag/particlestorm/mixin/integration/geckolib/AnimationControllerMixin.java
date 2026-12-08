@@ -31,15 +31,22 @@ public abstract class AnimationControllerMixin<T extends GeoAnimatable> implemen
 
     @Unique
     private List<GeoBone> particlestorm$bonesWhichHasLocators;
+    @Unique
+    private int particlestorm$reloadGeneration;
+
+    @Unique
+    private void particlestorm$invalidateIfReloaded() {
+        int generation = GeckoLibHelper.getReloadGeneration();
+        if (particlestorm$reloadGeneration != generation) {
+            this.particlestorm$reloadGeneration = generation;
+            this.particlestorm$bonesWhichHasLocators = null;
+        }
+    }
 
     @Override
     public List<GeoBone> particlestorm$getBonesWhichHasLocators() {
+        particlestorm$invalidateIfReloaded();
         return Objects.requireNonNullElse(particlestorm$bonesWhichHasLocators, List.of());
-    }
-
-    @Inject(method = "<init>(Lsoftware/bernie/geckolib/core/animatable/GeoAnimatable;Ljava/lang/String;ILsoftware/bernie/geckolib/core/animation/AnimationController$AnimationStateHandler;)V", at = @At("TAIL"))
-    private void addRunner(CallbackInfo ci) {
-        GeckoLibHelper.addReloadCallback(() -> this.particlestorm$bonesWhichHasLocators = null);
     }
 
     @WrapWithCondition(method = "processCurrentAnimation", at = @At(value = "INVOKE", target = "Ljava/io/PrintStream;println(Ljava/lang/String;)V", ordinal = 1))
@@ -56,6 +63,7 @@ public abstract class AnimationControllerMixin<T extends GeoAnimatable> implemen
 
     @Inject(method = "process", at = @At("HEAD"))
     private void fillLocators(CallbackInfo ci, @Local(argsOnly = true, ordinal = 0) Map<String, GeoBone> bones) {
+        particlestorm$invalidateIfReloaded();
         if (particlestorm$bonesWhichHasLocators == null) {
             this.particlestorm$bonesWhichHasLocators = bones.values().stream().filter(bone -> {
                 Map<String, LocatorValue> locators = IPSGeoBone.of(bone).particlestorm$getLocators();
