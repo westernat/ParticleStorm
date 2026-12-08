@@ -35,9 +35,6 @@ public abstract class AnimationControllerMixin<T extends GeoAnimatable> implemen
     @Unique
     private int particlestorm$reloadGeneration;
 
-    /// 重载后 [GeoBone] 来自已被替换的 [software.bernie.geckolib.cache.object.BakedGeoModel]，必须丢弃。
-    /// 惰性失效而不是在 `<init>` 里注册回调：注册的 lambda 会强引用本控制器及其 `animatable`，
-    /// 静态列表无法移除，等于泄漏所有创建过的实体 / 方块实体。
     @Unique
     private void particlestorm$invalidateIfReloaded() {
         int generation = GeckoLibHelper.getReloadGeneration();
