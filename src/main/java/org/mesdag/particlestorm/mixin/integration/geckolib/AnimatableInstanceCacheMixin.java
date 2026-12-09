@@ -28,8 +28,8 @@ public abstract class AnimatableInstanceCacheMixin implements IPSAnimatableInsta
         int generation = GeckoLibHelper.getReloadGeneration();
         if (particlestorm$reloadGeneration != generation) {
             this.particlestorm$reloadGeneration = generation;
-            particlestorm$cachedId.clear();
-            particlestorm$transform.clear();
+            if (particlestorm$cachedId != null) particlestorm$cachedId.clear();
+            if (particlestorm$transform != null) particlestorm$transform.clear();
         }
     }
 
