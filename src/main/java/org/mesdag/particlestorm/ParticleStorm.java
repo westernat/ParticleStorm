@@ -29,7 +29,7 @@ public final class ParticleStorm implements ModInitializer {
     public static final ParticleType<MolangParticleOption> MOLANG = new MolangParticleType();
 
     public static ParticleType<MolangParticleOption> registerParticleType(ResourceLocation name) {
-        return Registry.register(BuiltInRegistries.PARTICLE_TYPE, name, new MolangParticleType());
+        return Registry.register(BuiltInRegistries.PARTICLE_TYPE, name, MOLANG);
     }
 
     public static class MolangParticleType extends ParticleType<MolangParticleOption> {

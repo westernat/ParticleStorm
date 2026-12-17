@@ -9,7 +9,9 @@ import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Contract;
+import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.particle.ExtendMutableSpriteSet;
+import org.mesdag.particlestorm.particle.MolangParticleInstance;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 import org.mesdag.particlestorm.particle.ParticlePreset;
 
@@ -44,7 +46,11 @@ public class RegisterCustomParticleTypeEvent {
     public static void postEvent(Map<ResourceLocation, ParticleEngine.MutableSpriteSet> spriteSets) {
         map = new HashMap<>();
         sprites = new ExtendMutableSpriteSet();
-        EVENT.invoker().accept(new RegisterCustomParticleTypeEvent(spriteSets));
+        RegisterCustomParticleTypeEvent event = new RegisterCustomParticleTypeEvent(spriteSets);
+        event.registerWithSprites(ParticleStorm.MOLANG, (emitter, preset, level, x, y, z, sprites) ->
+                new MolangParticleInstance(preset, level, x, y, z, sprites)
+        );
+        EVENT.invoker().accept(event);
     }
 
     public static Map<ParticleType<?>, Provider<?>> map() {
