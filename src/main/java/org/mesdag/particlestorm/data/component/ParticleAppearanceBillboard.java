@@ -12,10 +12,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.Mth;
 import net.minecraft.util.StringRepresentable;
-import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
-import org.mesdag.particlestorm.data.DuplicateFieldDecoder;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp2;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp3;
@@ -28,9 +27,9 @@ public record ParticleAppearanceBillboard(FloatMolangExp2 size, FaceCameraMode f
     public static final ResourceLocation ID = ResourceLocation.withDefaultNamespace("particle_appearance_billboard");
     public static final Codec<ParticleAppearanceBillboard> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             FloatMolangExp2.CODEC.fieldOf("size").forGetter(ParticleAppearanceBillboard::size),
-            DuplicateFieldDecoder.fieldOf(FaceCameraMode.CODEC, "face_camera_mode", "facing_camera_mode").forGetter(ParticleAppearanceBillboard::faceCameraMode),
+            DFUCompat.fieldOf(FaceCameraMode.CODEC, "face_camera_mode", "facing_camera_mode").forGetter(ParticleAppearanceBillboard::faceCameraMode),
             Direction.CODEC.optionalFieldOf("direction", Direction.DEFAULT).forGetter(ParticleAppearanceBillboard::direction),
-            ParticleStorm.lenientOptionalFieldOf(UV.CODEC, "uv", () -> UV.EMPTY).forGetter(ParticleAppearanceBillboard::uv)
+            DFUCompat.lenientOptionalFieldOf(UV.CODEC, "uv", () -> UV.EMPTY).forGetter(ParticleAppearanceBillboard::uv)
     ).apply(instance, ParticleAppearanceBillboard::new));
 
     @Override
@@ -190,10 +189,10 @@ public record ParticleAppearanceBillboard(FloatMolangExp2 size, FaceCameraMode f
     public record Direction(Mode mode, float minSpeedThreshold, FloatMolangExp3 customDirection) {
         public static final Direction DEFAULT = new Direction(Direction.Mode.DERIVE_FROM_VELOCITY, 0.01F, FloatMolangExp3.ZERO);
         public static final MapCodec<Direction> CUSTOM_MODE_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "custom_direction", () -> FloatMolangExp3.ZERO).forGetter(Direction::customDirection)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "custom_direction", () -> FloatMolangExp3.ZERO).forGetter(Direction::customDirection)
         ).apply(instance, l -> new Direction(Mode.CUSTOM_DIRECTION, 0, l)));
         public static final MapCodec<Direction> SPEED_MODE_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(Codec.FLOAT, "min_speed_threshold", () -> 0.01F).forGetter(Direction::minSpeedThreshold)
+                DFUCompat.lenientOptionalFieldOf(Codec.FLOAT, "min_speed_threshold", () -> 0.01F).forGetter(Direction::minSpeedThreshold)
         ).apply(instance, f -> new Direction(Mode.DERIVE_FROM_VELOCITY, f, FloatMolangExp3.ZERO)));
         public static final Codec<Direction> CODEC = new Codec<>() {
             @Override
@@ -254,11 +253,11 @@ public record ParticleAppearanceBillboard(FloatMolangExp2 size, FaceCameraMode f
     public record UV(int texturewidth, int textureheight, FloatMolangExp2 uv, FloatMolangExp2 uvSize, Flipbook flipbook) {
         public static final UV EMPTY = new UV(1, 1, FloatMolangExp2.ZERO, FloatMolangExp2.ZERO, Flipbook.EMPTY);
         public static final Codec<UV> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                DuplicateFieldDecoder.fieldOf(ExtraCodecs.POSITIVE_INT, "texturewidth", "texture_width").orElse(1).forGetter(UV::texturewidth),
-                DuplicateFieldDecoder.fieldOf(ExtraCodecs.POSITIVE_INT, "textureheight", "texture_height").orElse(1).forGetter(UV::textureheight),
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp2.CODEC, "uv", () -> FloatMolangExp2.ZERO).forGetter(UV::uv),
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp2.CODEC, "uv_size", () -> FloatMolangExp2.ZERO).forGetter(UV::uvSize),
-                ParticleStorm.lenientOptionalFieldOf(Flipbook.CODEC, "flipbook", () -> Flipbook.EMPTY).forGetter(UV::flipbook)
+                DFUCompat.fieldOf(ExtraCodecs.POSITIVE_INT, "texturewidth", "texture_width").orElse(1).forGetter(UV::texturewidth),
+                DFUCompat.fieldOf(ExtraCodecs.POSITIVE_INT, "textureheight", "texture_height").orElse(1).forGetter(UV::textureheight),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp2.CODEC, "uv", () -> FloatMolangExp2.ZERO).forGetter(UV::uv),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp2.CODEC, "uv_size", () -> FloatMolangExp2.ZERO).forGetter(UV::uvSize),
+                DFUCompat.lenientOptionalFieldOf(Flipbook.CODEC, "flipbook", () -> Flipbook.EMPTY).forGetter(UV::flipbook)
         ).apply(instance, UV::new));
 
         @Override

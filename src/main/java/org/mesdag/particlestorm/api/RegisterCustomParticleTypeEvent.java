@@ -9,6 +9,7 @@ import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.ModLoader;
 import net.minecraftforge.fml.event.IModBusEvent;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Contract;
 import org.mesdag.particlestorm.particle.ExtendMutableSpriteSet;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
@@ -23,6 +24,7 @@ public class RegisterCustomParticleTypeEvent extends Event implements IModBusEve
     private static ExtendMutableSpriteSet sprites;
     private final Map<ResourceLocation, ParticleEngine.MutableSpriteSet> spriteSets;
 
+    @ApiStatus.Internal
     public RegisterCustomParticleTypeEvent(Map<ResourceLocation, ParticleEngine.MutableSpriteSet> spriteSets) {
         this.spriteSets = spriteSets;
     }

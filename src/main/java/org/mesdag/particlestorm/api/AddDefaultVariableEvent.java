@@ -1,11 +1,13 @@
 package org.mesdag.particlestorm.api;
 
 import net.minecraftforge.eventbus.api.Event;
+import org.jetbrains.annotations.ApiStatus;
 import org.mesdag.particlestorm.data.molang.VariableTable;
 
 public class AddDefaultVariableEvent extends Event {
     private final VariableTable table;
 
+    @ApiStatus.Internal
     public AddDefaultVariableEvent(VariableTable vt) {
         this.table = vt;
     }

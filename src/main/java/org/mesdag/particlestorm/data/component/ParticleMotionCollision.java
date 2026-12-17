@@ -6,9 +6,9 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.BoolMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 
@@ -45,7 +45,7 @@ public record ParticleMotionCollision(
             Codec.FLOAT.optionalFieldOf("coefficient_of_restitution", 0.0F).forGetter(ParticleMotionCollision::coefficientOfRestitution),
             Codec.FLOAT.optionalFieldOf("collision_radius", 0.0F).forGetter(ParticleMotionCollision::collisionRadius),
             Codec.BOOL.optionalFieldOf("expire_on_contact", false).forGetter(ParticleMotionCollision::expireOnContact),
-            ParticleStorm.<List<Event>>lenientOptionalFieldOf(Codec.either(Event.CODEC, Event.CODEC.listOf()).xmap(
+            DFUCompat.<List<Event>>lenientOptionalFieldOf(Codec.either(Event.CODEC, Event.CODEC.listOf()).xmap(
                     either -> either.map(Collections::singletonList, Function.identity()),
                     l -> l.size() == 1 ? Either.left(l.get(0)) : Either.right(l)
             ), "events", List::of).forGetter(ParticleMotionCollision::events)
@@ -98,7 +98,7 @@ public record ParticleMotionCollision(
     public record Event(String event, float minSpeed) {
         public static final Codec<Event> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.fieldOf("event").forGetter(Event::event),
-                ParticleStorm.lenientOptionalFieldOf(Codec.FLOAT, "min_speed", () -> 2.0F).forGetter(Event::minSpeed)
+                DFUCompat.lenientOptionalFieldOf(Codec.FLOAT, "min_speed", () -> 2.0F).forGetter(Event::minSpeed)
         ).apply(instance, Event::new));
 
         @Override

@@ -8,10 +8,10 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Tuple;
-import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
 import org.mesdag.particlestorm.api.MolangInstance;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 
@@ -108,8 +108,8 @@ public record ParticleAppearanceTinting(Color color, ColorField colorField) impl
     public record Color(Gradient gradient, FloatMolangExp interpolant) {
         public static final Color EMPTY = new Color(Gradient.EMPTY, FloatMolangExp.ZERO);
         public static final Codec<Color> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(Gradient.CODEC, "gradient", () -> Gradient.EMPTY).forGetter(Color::gradient),
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp.CODEC, "interpolant", () -> FloatMolangExp.ZERO).forGetter(Color::interpolant)
+                DFUCompat.lenientOptionalFieldOf(Gradient.CODEC, "gradient", () -> Gradient.EMPTY).forGetter(Color::gradient),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "interpolant", () -> FloatMolangExp.ZERO).forGetter(Color::interpolant)
         ).apply(instance, Color::new));
 
         @Override

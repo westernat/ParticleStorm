@@ -4,6 +4,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.Event;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.editor.ComponentGrid;
 import org.mesdag.particlestorm.editor.ComponentGrids;
@@ -18,17 +19,6 @@ import java.util.function.BiFunction;
 ///
 /// 内置组件的 Grid 在 [ComponentGrids#registerBuiltins] 里注册；其它模组可以在这里给自定义组件补 Grid。
 public class RegisterComponentGridEvent extends Event {
-    /// 一个组件族的注册信息。
-    ///
-    /// @param defaultId 默认（首选）子类型 id，必须包含在 `variants` 里
-    /// @param label     列表里显示的族名，例如 `emitter_shape`
-    /// @param variants  同族全部子类型 id（单选，下拉切换）；单 id 组件只有一个元素
-    /// @param required  是否必须存在（页签里不可删除）
-    /// @param factory   Grid 工厂
-    public record Entry(ResourceLocation defaultId, String label, List<ResourceLocation> variants, boolean required,
-                        BiFunction<EditorScreen, Font, ? extends ComponentGrid> factory) {
-    }
-
     private static final Map<ResourceLocation, Entry> BY_ID = new LinkedHashMap<>();
     private static List<Entry> ENTRIES = List.of();
 
@@ -47,6 +37,9 @@ public class RegisterComponentGridEvent extends Event {
     public void register(ResourceLocation id, BiFunction<EditorScreen, Font, ? extends ComponentGrid> factory) {
         register(id, id.getPath(), List.of(id), false, factory);
     }
+
+    @ApiStatus.Internal
+    public RegisterComponentGridEvent() {}
 
     /// 注册内置 Grid，再让各模组补自己的；客户端启动时调用一次。
     public static void postEvent() {
@@ -71,5 +64,18 @@ public class RegisterComponentGridEvent extends Event {
     /// 全部已注册的组件族。
     public static List<Entry> entries() {
         return Collections.unmodifiableList(ENTRIES);
-    }
+    }    /// 一个组件族的注册信息。
+    ///
+    /// @param defaultId 默认（首选）子类型 id，必须包含在 `variants` 里
+    /// @param label     列表里显示的族名，例如 `emitter_shape`
+    /// @param variants  同族全部子类型 id（单选，下拉切换）；单 id 组件只有一个元素
+    /// @param required  是否必须存在（页签里不可删除）
+    /// @param factory   Grid 工厂
+    public record Entry(
+                    ResourceLocation defaultId,
+                    String label,
+                    List<ResourceLocation> variants,
+                    boolean required,
+                    BiFunction<EditorScreen, Font, ? extends ComponentGrid> factory
+            ) {}
 }

@@ -40,7 +40,7 @@ public class MolangParticleCommand {
     private static final List<String> VIEWER_SUGGESTIONS = List.of("@a", "@p", "@s");
 
     public static void registerServer(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("particlestorm").requires(sourceStack -> sourceStack.hasPermission(2))
+        dispatcher.register(Commands.literal("particlestorm").requires(sourceStack -> sourceStack.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("add").then(Commands.argument("particle", ResourceLocationArgument.id()).executes(context -> sendParticle(
                                 context.getSource(),
                                 ResourceLocationArgument.getId(context, "particle"),

@@ -7,6 +7,7 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.ModLoader;
 import net.minecraftforge.fml.event.IModBusEvent;
+import org.jetbrains.annotations.ApiStatus;
 import org.mesdag.particlestorm.data.event.ParticleEffect;
 import org.mesdag.particlestorm.editor.EditorParticleEmitter;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
@@ -19,7 +20,8 @@ public class RegisterCustomEmitterTypeEvent extends Event implements IModBusEven
     private static final Map<ResourceLocation, BiFunction<Level, CompoundTag, ? extends ParticleEmitter>> fromNbt = new Object2ObjectOpenHashMap<>();
     private static final Map<ResourceLocation, BiFunction<ParticleEmitter, ParticleEffect, ? extends ParticleEmitter>> fromEffect = new Object2ObjectOpenHashMap<>();
 
-    private RegisterCustomEmitterTypeEvent() {}
+    @ApiStatus.Internal
+    public RegisterCustomEmitterTypeEvent() {}
 
     public static void postEvent() {
         if (fromNbt.isEmpty()) {

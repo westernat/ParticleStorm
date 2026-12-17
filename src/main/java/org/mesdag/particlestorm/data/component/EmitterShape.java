@@ -15,8 +15,8 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.api.*;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.MathHelper;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp3;
@@ -138,11 +138,11 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     /// This component spawns particles using a disc shape, particles can be spawned inside the shape or on its outer perimeter.
     public static final class Disc extends EmitterShape {
         public static final Codec<Disc> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(disc -> disc.offset),
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp.CODEC, "radius", () -> FloatMolangExp.ONE).forGetter(disc -> disc.radius),
-                ParticleStorm.lenientOptionalFieldOf(PlaneNormal.CODEC, "plane_normal", () -> PlaneNormal.Y).forGetter(disc -> disc.planeNormal),
-                ParticleStorm.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(disc -> disc.direction),
-                ParticleStorm.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(disc -> disc.offset),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "radius", () -> FloatMolangExp.ONE).forGetter(disc -> disc.radius),
+                DFUCompat.lenientOptionalFieldOf(PlaneNormal.CODEC, "plane_normal", () -> PlaneNormal.Y).forGetter(disc -> disc.planeNormal),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(disc -> disc.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, Disc::new));
         public static final ResourceLocation ID = registerId("emitter_shape_disc", CODEC);
         /// Specifies the offset from the emitter to emit the particles
@@ -247,10 +247,10 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     /// All particles come out of a box of the specified size from the emitter.
     public static final class Box extends EmitterShape {
         public static final Codec<Box> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(box -> box.offset),
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "half_dimensions", () -> FloatMolangExp3.ZERO).forGetter(box -> box.halfDimensions),
-                ParticleStorm.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(box -> box.direction),
-                ParticleStorm.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(box -> box.offset),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "half_dimensions", () -> FloatMolangExp3.ZERO).forGetter(box -> box.halfDimensions),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(box -> box.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, Box::new));
         public static final ResourceLocation ID = registerId("emitter_shape_box", CODEC);
         /// Specifies the offset from the emitter to emit the particles
@@ -317,8 +317,8 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     /// All particles come out of the axis-aligned bounding box AABB for the entity the emitter is attached to, or the emitter point if no entity.
     public static final class EntityAABB extends EmitterShape {
         public static final Codec<EntityAABB> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(entityAABB -> entityAABB.direction),
-                ParticleStorm.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(entityAABB -> entityAABB.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, EntityAABB::new));
         public static final ResourceLocation ID = registerId("emitter_shape_entity_aabb", CODEC);
         public final Direction direction;
@@ -373,8 +373,8 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     /// All particles come out of a point offset from the emitter.
     public static final class Point extends EmitterShape {
         public static final Codec<Point> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(point -> point.offset),
-                ParticleStorm.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(point -> point.direction)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(point -> point.offset),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(point -> point.direction)
         ).apply(instance, Point::new));
         public static final ResourceLocation ID = registerId("emitter_shape_point", CODEC);
         /// Specifies the offset from the emitter to emit the particles
@@ -431,10 +431,10 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
 
     public static final class Sphere extends EmitterShape {
         public static final Codec<Sphere> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(sphere -> sphere.offset),
-                ParticleStorm.lenientOptionalFieldOf(FloatMolangExp.CODEC, "radius", () -> FloatMolangExp.ONE).forGetter(sphere -> sphere.radius),
-                ParticleStorm.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(sphere -> sphere.direction),
-                ParticleStorm.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(sphere -> sphere.offset),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "radius", () -> FloatMolangExp.ONE).forGetter(sphere -> sphere.radius),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(sphere -> sphere.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, Sphere::new));
         public static final ResourceLocation ID = registerId("emitter_shape_sphere", CODEC);
         /// Specifies the offset from the emitter to emit the particles

@@ -3,6 +3,7 @@ package org.mesdag.particlestorm.api;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.event.IModBusEvent;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.data.description.DescriptionMaterial;
 
@@ -16,6 +17,7 @@ import java.util.function.Supplier;
 public class RegisterCustomMaterialEvent extends Event implements IModBusEvent {
     private final BiFunction<String, Supplier<TextureAtlas>, DescriptionMaterial> consumer;
 
+    @ApiStatus.Internal
     public RegisterCustomMaterialEvent(BiFunction<String, Supplier<TextureAtlas>, DescriptionMaterial> function) {
         this.consumer = function;
     }

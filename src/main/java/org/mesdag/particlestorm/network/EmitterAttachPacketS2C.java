@@ -12,9 +12,9 @@ import org.mesdag.particlestorm.ParticleStorm;
 import java.util.function.Supplier;
 
 public record EmitterAttachPacketS2C(int particleId, int entityId) {
-    public static void encode(EmitterAttachPacketS2C msg, FriendlyByteBuf buf) {
-        buf.writeInt(msg.particleId);
-        buf.writeInt(msg.entityId);
+    public void encode(FriendlyByteBuf buf) {
+        buf.writeInt(particleId);
+        buf.writeInt(entityId);
     }
 
     public static EmitterAttachPacketS2C decode(FriendlyByteBuf buf) {

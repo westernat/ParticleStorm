@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.event.IModBusEvent;
+import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix4x3f;
 import org.joml.Quaternionf;
 import software.bernie.geckolib.animatable.GeoBlockEntity;
@@ -32,6 +33,7 @@ public class RegisterLocatorPreTransformerEvent extends Event implements IModBus
     private static final Reference2ObjectMap<BlockEntityType<?>, Transformer<?>> blockEntityTransformers = new Reference2ObjectOpenHashMap<>();
     private static final Reference2ObjectMap<EntityType<?>, Transformer<?>> entityTransformers = new Reference2ObjectOpenHashMap<>();
 
+    @ApiStatus.Internal
     public RegisterLocatorPreTransformerEvent() {}
 
     public <T extends Item & GeoItem> void register(T item, Transformer<T> transformer) {

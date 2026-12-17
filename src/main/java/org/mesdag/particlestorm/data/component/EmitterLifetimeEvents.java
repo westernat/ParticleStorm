@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.api.IEmitterComponent;
 import org.mesdag.particlestorm.api.IEventNode;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 
@@ -24,11 +25,11 @@ import java.util.Map;
 public final class EmitterLifetimeEvents implements IEmitterComponent {
     public static final ResourceLocation ID = ResourceLocation.withDefaultNamespace("emitter_lifetime_events");
     public static final Codec<EmitterLifetimeEvents> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            ParticleStorm.lenientOptionalFieldOf(ParticleStorm.STRING_LIST_CODEC, "creation_event", List::of).forGetter(events -> events.creationEvent),
-            ParticleStorm.lenientOptionalFieldOf(ParticleStorm.STRING_LIST_CODEC, "expiration_event", List::of).forGetter(events -> events.expirationEvent),
-            ParticleStorm.lenientOptionalFieldOf(Codec.unboundedMap(Codec.STRING, ParticleStorm.STRING_LIST_CODEC), "timeline", Map::of).forGetter(events -> events.timeline),
-            ParticleStorm.lenientOptionalFieldOf(Codec.unboundedMap(Codec.STRING, ParticleStorm.STRING_LIST_CODEC), "travel_distance_events", Map::of).forGetter(events -> events.travelDistanceEvents),
-            ParticleStorm.lenientOptionalFieldOf(Codec.list(LoopingTravelDistanceEvent.CODEC), "looping_travel_distance_events", List::of).forGetter(events -> events.loopingTravelDistanceEvents)
+            DFUCompat.lenientOptionalFieldOf(ParticleStorm.STRING_LIST_CODEC, "creation_event", List::of).forGetter(events -> events.creationEvent),
+            DFUCompat.lenientOptionalFieldOf(ParticleStorm.STRING_LIST_CODEC, "expiration_event", List::of).forGetter(events -> events.expirationEvent),
+            DFUCompat.lenientOptionalFieldOf(Codec.unboundedMap(Codec.STRING, ParticleStorm.STRING_LIST_CODEC), "timeline", Map::of).forGetter(events -> events.timeline),
+            DFUCompat.lenientOptionalFieldOf(Codec.unboundedMap(Codec.STRING, ParticleStorm.STRING_LIST_CODEC), "travel_distance_events", Map::of).forGetter(events -> events.travelDistanceEvents),
+            DFUCompat.lenientOptionalFieldOf(Codec.list(LoopingTravelDistanceEvent.CODEC), "looping_travel_distance_events", List::of).forGetter(events -> events.loopingTravelDistanceEvents)
     ).apply(instance, EmitterLifetimeEvents::new));
     public final List<String> creationEvent;
     public final List<String> expirationEvent;

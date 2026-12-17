@@ -4,9 +4,9 @@ package org.mesdag.particlestorm.data.component;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
-import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 
@@ -24,8 +24,8 @@ import java.util.List;
 public record ParticleLifetimeExpression(FloatMolangExp expirationExpression, FloatMolangExp maxLifetime) implements IParticleComponent {
     public static final ResourceLocation ID = ResourceLocation.withDefaultNamespace("particle_lifetime_expression");
     public static final Codec<ParticleLifetimeExpression> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            ParticleStorm.lenientOptionalFieldOf(FloatMolangExp.CODEC, "expiration_expression", () -> FloatMolangExp.ZERO).forGetter(ParticleLifetimeExpression::expirationExpression),
-            ParticleStorm.lenientOptionalFieldOf(FloatMolangExp.CODEC, "max_lifetime", () -> FloatMolangExp.ZERO).forGetter(ParticleLifetimeExpression::maxLifetime)
+            DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "expiration_expression", () -> FloatMolangExp.ZERO).forGetter(ParticleLifetimeExpression::expirationExpression),
+            DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "max_lifetime", () -> FloatMolangExp.ZERO).forGetter(ParticleLifetimeExpression::maxLifetime)
     ).apply(instance, ParticleLifetimeExpression::new));
 
     @Override

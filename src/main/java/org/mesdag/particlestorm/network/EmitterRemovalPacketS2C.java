@@ -11,8 +11,8 @@ import org.mesdag.particlestorm.ParticleStorm;
 import java.util.function.Supplier;
 
 public record EmitterRemovalPacketS2C(int id) {
-    public static void encode(EmitterRemovalPacketS2C msg, FriendlyByteBuf buf) {
-        buf.writeVarInt(msg.id);
+    public void encode(FriendlyByteBuf buf) {
+        buf.writeVarInt(id);
     }
 
     public static EmitterRemovalPacketS2C decode(FriendlyByteBuf buf) {

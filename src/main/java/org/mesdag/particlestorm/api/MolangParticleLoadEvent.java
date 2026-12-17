@@ -2,12 +2,14 @@ package org.mesdag.particlestorm.api;
 
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.fml.event.IModBusEvent;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.concurrent.Executor;
 
 public abstract class MolangParticleLoadEvent extends Event implements IModBusEvent {
     private final Executor executor;
 
+    @ApiStatus.Internal
     public MolangParticleLoadEvent(Executor executor) {
         this.executor = executor;
     }
