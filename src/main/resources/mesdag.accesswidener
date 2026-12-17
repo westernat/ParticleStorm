@@ -1,6 +1,12 @@
 accessWidener v2 named
-accessible field net/minecraft/client/particle/Particle stoppedByCollision Z
 accessible field net/minecraft/client/particle/Particle MAXIMUM_COLLISION_VELOCITY_SQUARED D
+accessible field net/minecraft/client/particle/Particle stoppedByCollision Z
 accessible method net/minecraft/client/particle/Particle setLocationFromBoundingbox ()V
-accessible field net/minecraft/client/particle/ParticleEngine trackedParticleCounts Lit/unimi/dsi/fastutil/objects/Object2IntOpenHashMap;
-accessible method net/minecraft/client/particle/ParticleEngine makeParticle (Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;
+accessible class net/minecraft/client/particle/ParticleEngine$MutableSpriteSet
+accessible field net/minecraft/client/particle/ParticleEngine$MutableSpriteSet sprites Ljava/util/List;
+accessible method net/minecraft/client/particle/ParticleEngine$MutableSpriteSet <init> ()V
+accessible field net/minecraft/client/particle/ParticleEngine particles Ljava/util/Map;
+accessible method net/minecraft/client/renderer/culling/Frustum cubeInFrustum (DDDDDD)Z
+accessible field net/minecraft/client/Minecraft fps I
+
+accessible field net/minecraft/client/renderer/texture/TextureAtlas texturesByName Ljava/util/Map;

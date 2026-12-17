@@ -1,13 +1,17 @@
 package org.mesdag.particlestorm.particle;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -20,28 +24,26 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.mesdag.particlestorm.PSDiagnostics;
 import org.mesdag.particlestorm.data.molang.MolangExp;
+import org.mesdag.particlestorm.editor.EditorScreen;
 import org.mesdag.particlestorm.network.EmitterAttachPacketS2C;
 import org.mesdag.particlestorm.network.EmitterCreationPacketS2C;
-import org.mesdag.particlestorm.network.EmitterRemovalPacket;
+import org.mesdag.particlestorm.network.EmitterRemovalPacketS2C;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class MolangParticleCommand {
-    private static final SimpleCommandExceptionType ERROR_FAILED = new SimpleCommandExceptionType(Component.translatable("commands.particlestorm.failed"));
+    private static final SimpleCommandExceptionType ERROR_FAILED = new SimpleCommandExceptionType(Component.translatable("commands.particle.failed"));
     private static final List<String> POSITION_SUGGESTIONS = List.of("~ ~ ~", "~ ~1 ~", "~ ~-1 ~", "^ ^ ^", "^ ^ ^1");
     private static final List<String> EXPRESSION_SUGGESTIONS = List.of("\"\"", "\"v.size=1;\"", "\"v.alpha=1;\"", "\"v.size=1;v.alpha=1;\"");
     private static final List<String> ENTITY_SUGGESTIONS = List.of("@s", "@p", "@e[limit=1,sort=nearest]");
     private static final List<String> VIEWER_SUGGESTIONS = List.of("@a", "@p", "@s");
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("particlestorm").requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(Commands.literal("add").then(Commands.argument("particle", ResourceLocationArgument.id()).suggests((context, builder) ->
-                        SharedSuggestionProvider.suggestResource(MolangParticleEngine.INSTANCE.suggestibleParticleIds(), builder)
-                ).executes(context -> sendParticle(
+    public static void registerServer(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("particlestorm").requires(sourceStack -> sourceStack.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.literal("add").then(Commands.argument("particle", ResourceLocationArgument.id()).executes(context -> sendParticle(
                                 context.getSource(),
                                 ResourceLocationArgument.getId(context, "particle"),
                                 context.getSource().getPosition(),
@@ -49,8 +51,8 @@ public class MolangParticleCommand {
                                 null,
                                 context.getSource().getServer().getPlayerList().getPlayers()
                         )).then(Commands.argument("pos", Vec3Argument.vec3()).suggests((context, builder) ->
-                                SharedSuggestionProvider.suggest(POSITION_SUGGESTIONS, builder)
-                        ).executes(context -> sendParticle(
+                                        SharedSuggestionProvider.suggest(POSITION_SUGGESTIONS, builder)
+                                ).executes(context -> sendParticle(
                                         context.getSource(),
                                         ResourceLocationArgument.getId(context, "particle"),
                                         Vec3Argument.getVec3(context, "pos"),
@@ -58,8 +60,8 @@ public class MolangParticleCommand {
                                         null,
                                         context.getSource().getServer().getPlayerList().getPlayers()
                                 )).then(Commands.argument("expression", StringArgumentType.string()).suggests((context, builder) ->
-                                        SharedSuggestionProvider.suggest(EXPRESSION_SUGGESTIONS, builder)
-                                ).executes(context -> sendParticle(
+                                                SharedSuggestionProvider.suggest(EXPRESSION_SUGGESTIONS, builder)
+                                        ).executes(context -> sendParticle(
                                                 context.getSource(),
                                                 ResourceLocationArgument.getId(context, "particle"),
                                                 Vec3Argument.getVec3(context, "pos"),
@@ -67,8 +69,8 @@ public class MolangParticleCommand {
                                                 null,
                                                 context.getSource().getServer().getPlayerList().getPlayers()
                                         )).then(Commands.argument("attach", EntityArgument.entity()).suggests((context, builder) ->
-                                                SharedSuggestionProvider.suggest(ENTITY_SUGGESTIONS, builder)
-                                        ).executes(context -> sendParticle(
+                                                        SharedSuggestionProvider.suggest(ENTITY_SUGGESTIONS, builder)
+                                                ).executes(context -> sendParticle(
                                                         context.getSource(),
                                                         ResourceLocationArgument.getId(context, "particle"),
                                                         Vec3Argument.getVec3(context, "pos"),
@@ -76,8 +78,8 @@ public class MolangParticleCommand {
                                                         EntityArgument.getEntity(context, "attach"),
                                                         context.getSource().getServer().getPlayerList().getPlayers()
                                                 )).then(Commands.argument("viewers", EntityArgument.players()).suggests((context, builder) ->
-                                                        SharedSuggestionProvider.suggest(VIEWER_SUGGESTIONS, builder)
-                                                ).executes(context -> sendParticle(
+                                                                SharedSuggestionProvider.suggest(VIEWER_SUGGESTIONS, builder)
+                                                        ).executes(context -> sendParticle(
                                                                 context.getSource(),
                                                                 ResourceLocationArgument.getId(context, "particle"),
                                                                 Vec3Argument.getVec3(context, "pos"),
@@ -102,8 +104,8 @@ public class MolangParticleCommand {
                         ))
                 ))
                 .then(Commands.literal("attach").then(Commands.argument("id", IntegerArgumentType.integer(0)).suggests(MolangParticleCommand::suggestEmitterIds).then(Commands.argument("entity", EntityArgument.entity()).suggests((context, builder) ->
-                        SharedSuggestionProvider.suggest(ENTITY_SUGGESTIONS, builder)
-                ).executes(context -> attachEmitter2Entity(
+                                SharedSuggestionProvider.suggest(ENTITY_SUGGESTIONS, builder)
+                        ).executes(context -> attachEmitter2Entity(
                                 IntegerArgumentType.getInteger(context, "id"),
                                 EntityArgument.getEntity(context, "entity"),
                                 context.getSource().getServer().getPlayerList().getPlayers()
@@ -119,8 +121,22 @@ public class MolangParticleCommand {
         );
     }
 
+    public static void registerClient(CommandDispatcher<FabricClientCommandSource> dispatcher) {
+        // Fabric 客户端指令优先于同名服务端指令：客户端一旦注册了根节点 "particlestorm"，
+        // /particlestorm add ... 就只会在客户端解析，解析失败后不会转交给服务端。
+        // 因此编辑器必须使用独立的根指令名，服务端的 /particlestorm 才能正常工作。
+        dispatcher.register(ClientCommandManager.literal("pseditor")
+                .executes(context -> {
+                    EditorScreen.open();
+                    return 1;
+                })
+        );
+    }
+
     private static CompletableFuture<Suggestions> suggestEmitterIds(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-        for (ParticleEmitter emitter : MolangParticleEngine.INSTANCE.getEmitters()) {
+        ObjectIterator<Int2ObjectMap.Entry<ParticleEmitter>> iterator = MolangParticleEngine.INSTANCE.getEmitters();
+        while (iterator.hasNext()) {
+            ParticleEmitter emitter = iterator.next().getValue();
             builder.suggest(emitter.id);
         }
         if (builder.getRemaining().isEmpty()) {
@@ -135,46 +151,34 @@ public class MolangParticleCommand {
             EmitterAttachPacketS2C.sendToClient(serverplayer, id, entity);
             i++;
         }
-        PSDiagnostics.info("command attach runtimeId={} entity={} viewers={}", id, entity.getScoreboardName(), viewers.stream().map(ServerPlayer::getScoreboardName).toList());
         if (i == 0) {
             throw ERROR_FAILED.create();
-        } else {
-            return i;
         }
+        return i;
     }
 
     private static int removeParticle(int id, Collection<ServerPlayer> viewers) throws CommandSyntaxException {
         int i = 0;
         for (ServerPlayer serverplayer : viewers) {
-            EmitterRemovalPacket.sendToClient(serverplayer, id);
+            EmitterRemovalPacketS2C.sendToClient(serverplayer, id);
             i++;
         }
-        PSDiagnostics.info("command remove runtimeId={} viewers={}", id, viewers.stream().map(ServerPlayer::getScoreboardName).toList());
         if (i == 0) {
             throw ERROR_FAILED.create();
-        } else {
-            return i;
         }
+        return i;
     }
 
     private static int sendParticle(CommandSourceStack source, ResourceLocation particle, Vec3 pos, MolangExp expression, @Nullable Entity entity, Collection<ServerPlayer> viewers) throws CommandSyntaxException {
         int i = 0;
-        PSDiagnostics.info("command add particle={} pos={} expression={} attached={} viewers={}",
-                particle,
-                pos,
-                expression == null ? "" : expression.getExpStr(),
-                entity == null ? "none" : entity.getScoreboardName(),
-                viewers.stream().map(ServerPlayer::getScoreboardName).toList()
-        );
         for (ServerPlayer player : viewers) {
             EmitterCreationPacketS2C.sendToClient(player, particle, pos.toVector3f(), expression, entity);
             i++;
         }
         if (i == 0) {
             throw ERROR_FAILED.create();
-        } else {
-            source.sendSuccess(() -> Component.translatable("commands.particlestorm.add", particle.toString()), true);
-            return i;
         }
+        source.sendSuccess(() -> Component.translatable("commands.particle.success", particle.toString()), true);
+        return i;
     }
 }

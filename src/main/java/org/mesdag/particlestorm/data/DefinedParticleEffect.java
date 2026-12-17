@@ -18,9 +18,9 @@ import java.util.Map;
 public class DefinedParticleEffect {
     public static final Codec<DefinedParticleEffect> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             ParticleDescription.CODEC.fieldOf("description").forGetter(effect -> effect.description),
-            Codec.unboundedMap(Codec.STRING, ParticleCurve.CODEC).fieldOf("curves").orElseGet(Map::of).forGetter(effect -> effect.curves),
-            ParticleCodecs.keyedMap(ResourceLocation.CODEC, IComponent.COMPONENTS::get).fieldOf("components").forGetter(effect -> effect.components),
-            Codec.unboundedMap(Codec.STRING, IEventNode.CODEC).fieldOf("events").orElseGet(Map::of).forGetter(effect -> effect.events)
+            DFUCompat.lenientOptionalFieldOf(Codec.unboundedMap(Codec.STRING, ParticleCurve.CODEC), "curves", Map::of).forGetter(effect -> effect.curves),
+            DFUCompat.dispatchedMap(ResourceLocation.CODEC, IComponent.COMPONENTS::get).fieldOf("components").forGetter(effect -> effect.components),
+            DFUCompat.lenientOptionalFieldOf(Codec.unboundedMap(Codec.STRING, IEventNode.CODEC), "events", Map::of).forGetter(effect -> effect.events)
     ).apply(instance, DefinedParticleEffect::new));
     public final ParticleDescription description;
     public final Map<String, ParticleCurve> curves;

@@ -1,9 +1,11 @@
 package org.mesdag.particlestorm.data.component;
 
+
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.core.particles.ParticleGroup;
+import net.minecraft.resources.ResourceLocation;
 import org.mesdag.particlestorm.api.IEmitterComponent;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
@@ -24,8 +26,9 @@ public abstract sealed class EmitterRate implements IEmitterComponent permits Em
 
     /// All particles come out at once, then no more unless the emitter loops.
     public static final class Instant extends EmitterRate {
+        public static final ResourceLocation ID = new ResourceLocation("emitter_rate_instant");
         public static final Codec<Instant> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                FloatMolangExp.CODEC.fieldOf("num_particles").orElseGet(() -> FloatMolangExp.ofConstant(10)).forGetter(Instant::getNumParticles)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "num_particles", () -> FloatMolangExp.ofConstant(10)).forGetter(Instant::getNumParticles)
         ).apply(instance, Instant::new));
         private final FloatMolangExp numParticles;
 
@@ -52,9 +55,6 @@ public abstract sealed class EmitterRate implements IEmitterComponent permits Em
             int limit = (int) numParticles.calculate(emitter);
             if (emitter.spawnRate != limit) {
                 emitter.spawnRate = limit;
-                if (emitter.particleGroup == null) {
-                    emitter.particleGroup = new ParticleGroup(16384);
-                }
             }
         }
 
@@ -68,9 +68,10 @@ public abstract sealed class EmitterRate implements IEmitterComponent permits Em
 
     /// Particles come out at a steady or Molang rate over time.
     public static final class Steady extends EmitterRate {
+        public static final ResourceLocation ID = new ResourceLocation("emitter_rate_steady");
         public static final Codec<Steady> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                FloatMolangExp.CODEC.fieldOf("spawn_rate").orElse(FloatMolangExp.ONE).forGetter(Steady::getSpawnRate),
-                FloatMolangExp.CODEC.fieldOf("max_particles").orElseGet(() -> FloatMolangExp.ofConstant(50)).forGetter(Steady::getMaxParticles)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "spawn_rate", () -> FloatMolangExp.ONE).forGetter(Steady::getSpawnRate),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "max_particles", () -> FloatMolangExp.ofConstant(50)).forGetter(Steady::getMaxParticles)
         ).apply(instance, Steady::new));
         private final FloatMolangExp spawnRate;
         private final FloatMolangExp maxParticles;
@@ -101,14 +102,13 @@ public abstract sealed class EmitterRate implements IEmitterComponent permits Em
         @Override
         public void apply(ParticleEmitter emitter) {
             float calculated = spawnRate.calculate(emitter);
-            float tickrate = 20.0F;
             if (emitter.spawnRate != calculated) {
-                float ratePerTick = calculated / tickrate;
+                float ratePerTick = calculated * emitter.invTickRate;
                 int perTick = (int) ratePerTick;
                 emitter.spawnRate = perTick;
                 emitter.spawnChance = ratePerTick - perTick;
                 int limit = (int) maxParticles.calculate(emitter);
-                emitter.particleGroup = new ParticleGroup(limit);
+                emitter.getParticleGroup().setLimit(limit);
             }
         }
 
@@ -123,8 +123,9 @@ public abstract sealed class EmitterRate implements IEmitterComponent permits Em
 
     /// Particle emission will occur only when the emitter is told to emit via the game itself. This is mostly used by legacy particle effects.
     public static final class Manual extends EmitterRate {
+        public static final ResourceLocation ID = new ResourceLocation("emitter_rate_manual");
         public static final Codec<Manual> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                FloatMolangExp.CODEC.fieldOf("max_particles").orElse(FloatMolangExp.ZERO).forGetter(Manual::getMaxParticles)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "max_particles", () -> FloatMolangExp.ZERO).forGetter(Manual::getMaxParticles)
         ).apply(instance, Manual::new));
         private final FloatMolangExp maxParticles;
 
@@ -149,7 +150,7 @@ public abstract sealed class EmitterRate implements IEmitterComponent permits Em
         @Override
         public void apply(ParticleEmitter emitter) {
             int limit = (int) maxParticles.calculate(emitter);
-            emitter.particleGroup = new ParticleGroup(limit);
+            emitter.getParticleGroup().setLimit(limit);
             emitter.spawnRate = limit;
         }
 

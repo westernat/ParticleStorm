@@ -1,8 +1,11 @@
 package org.mesdag.particlestorm.data.component;
 
+
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.resources.ResourceLocation;
 import org.mesdag.particlestorm.api.IEmitterComponent;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 
@@ -13,9 +16,10 @@ import java.util.List;
 /// @param creationExpression This is run once at emitter startup
 /// @param perUpdateExpression This is run once per emitter update
 public record EmitterInitialization(MolangExp creationExpression, MolangExp perUpdateExpression) implements IEmitterComponent {
+    public static final ResourceLocation ID = new ResourceLocation("emitter_initialization");
     public static final Codec<EmitterInitialization> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            MolangExp.CODEC.fieldOf("creation_expression").orElse(MolangExp.EMPTY).forGetter(EmitterInitialization::creationExpression),
-            MolangExp.CODEC.fieldOf("per_update_expression").orElse(MolangExp.EMPTY).forGetter(EmitterInitialization::perUpdateExpression)
+            DFUCompat.lenientOptionalFieldOf(MolangExp.CODEC, "creation_expression", () -> MolangExp.EMPTY).forGetter(EmitterInitialization::creationExpression),
+            DFUCompat.lenientOptionalFieldOf(MolangExp.CODEC, "per_update_expression", () -> MolangExp.EMPTY).forGetter(EmitterInitialization::perUpdateExpression)
     ).apply(instance, EmitterInitialization::new));
 
     public EmitterInitialization {
@@ -33,13 +37,13 @@ public record EmitterInitialization(MolangExp creationExpression, MolangExp perU
     }
 
     @Override
-    public void update(ParticleEmitter entity) {
-        perUpdateExpression.calculate(entity);
+    public void update(ParticleEmitter emitter) {
+        perUpdateExpression.calculate(emitter);
     }
 
     @Override
-    public void apply(ParticleEmitter entity) {
-        creationExpression.calculate(entity);
+    public void apply(ParticleEmitter emitter) {
+        creationExpression.calculate(emitter);
     }
 
     @Override

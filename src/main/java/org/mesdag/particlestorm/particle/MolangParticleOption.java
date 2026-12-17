@@ -5,8 +5,8 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import org.mesdag.particlestorm.ParticleStorm;
 
@@ -16,7 +16,8 @@ public record MolangParticleOption(ResourceLocation id) implements ParticleOptio
         @Override
         public MolangParticleOption fromCommand(ParticleType<MolangParticleOption> type, StringReader reader) throws CommandSyntaxException {
             reader.expect(' ');
-            return new MolangParticleOption(ResourceLocation.read(reader));
+            ResourceLocation id = ResourceLocation.read(reader);
+            return new MolangParticleOption(id);
         }
 
         @Override
@@ -26,6 +27,11 @@ public record MolangParticleOption(ResourceLocation id) implements ParticleOptio
     };
 
     @Override
+    public ParticleType<MolangParticleOption> getType() {
+        return ParticleStorm.MOLANG;
+    }
+
+    @Override
     public void writeToNetwork(FriendlyByteBuf buf) {
         buf.writeResourceLocation(id);
     }
@@ -33,18 +39,5 @@ public record MolangParticleOption(ResourceLocation id) implements ParticleOptio
     @Override
     public String writeToString() {
         return BuiltInRegistries.PARTICLE_TYPE.getKey(getType()) + " " + id;
-    }
-
-    @Override
-    public ParticleType<MolangParticleOption> getType() {
-        return ParticleStorm.MOLANG;
-    }
-
-    public ResourceLocation getId() {
-        return id;
-    }
-
-    public ParticlePreset getPreset() {
-        return MolangParticleEngine.INSTANCE.id2Particle().get(id);
     }
 }

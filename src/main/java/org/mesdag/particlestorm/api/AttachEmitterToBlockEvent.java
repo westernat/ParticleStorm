@@ -15,11 +15,12 @@ import org.mesdag.particlestorm.particle.attach.EmitterAttachHandler;
 import org.mesdag.particlestorm.particle.attach.WithBlockParticleEmitter;
 
 import java.util.Map;
+import java.util.function.Consumer;
 
 public class AttachEmitterToBlockEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class, listeners -> event -> {
-        for (Callback listener : listeners) {
-            listener.onAttach(event);
+    public static final Event<Consumer<AttachEmitterToBlockEvent>> EVENT = EventFactory.createArrayBacked(Consumer.class, listeners -> event -> {
+        for (Consumer<AttachEmitterToBlockEvent> listener : listeners) {
+            listener.accept(event);
         }
     });
 
@@ -66,10 +67,5 @@ public class AttachEmitterToBlockEvent {
         EmitterAttachHandler.AttachData data = new EmitterAttachHandler.AttachData(particleId, expression, true, allowsVanilla, ignoreRange);
         blockMap.put(block, data);
         return data;
-    }
-
-    @FunctionalInterface
-    public interface Callback {
-        void onAttach(AttachEmitterToBlockEvent event);
     }
 }

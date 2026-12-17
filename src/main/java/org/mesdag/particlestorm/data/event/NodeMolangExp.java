@@ -23,6 +23,7 @@ public final class NodeMolangExp extends MolangExp implements IEventNode {
             either -> either.map(Function.identity(), s -> new NodeMolangExp(s, false)),
             e -> e.log ? Either.right(e.expStr) : Either.left(e)
     );
+
     private final boolean log;
 
     public NodeMolangExp(String expStr, boolean log) {
@@ -34,26 +35,26 @@ public final class NodeMolangExp extends MolangExp implements IEventNode {
         return log;
     }
 
-    private static final Vector3f POSITION = new Vector3f();
+    private static final Vector3f vector3f = new Vector3f();
 
     @Override
     public void execute(MolangInstance instance) {
-        if (variable == null && !expStr.isEmpty() && !expStr.isBlank()) {
-            MolangParser parser = new MolangParser(instance.getVars());
-            this.variable = parser.compileMolang(expStr);
-        }
-        if (variable != null) {
+        if (initialized()) {
             double v = variable.get(instance);
             if (log) {
-                if (instance instanceof IMolangParticleInstance particle) {
-                    POSITION.set((float) particle.getX(), (float) particle.getY(), (float) particle.getZ());
-                    particle.getEmitter().local2World(POSITION, 1.0F);
+                if (instance instanceof IMolangParticleInstance p) {
+                    p.getEmitter().local2World(vector3f.set((float) p.getX(), (float) p.getY(), (float) p.getZ()), 1);
                 } else {
                     Vec3 pos = instance.getPosition();
-                    POSITION.set((float) pos.x, (float) pos.y, (float) pos.z);
+                    vector3f.set(pos.x, pos.y, pos.z);
                 }
-                ParticleStorm.LOGGER.info("{}[{},{},{}]: {}={}", instance.getIdentity(), POSITION.x, POSITION.y, POSITION.z, expStr, v);
+                ParticleStorm.LOGGER.info("{}[{},{},{}]: {}={}", instance.getIdentity(), vector3f.x, vector3f.y, vector3f.z, expStr, v);
             }
         }
+    }
+
+    @Override
+    public void doCompile(MolangParser parser) {
+        compile(parser);
     }
 }

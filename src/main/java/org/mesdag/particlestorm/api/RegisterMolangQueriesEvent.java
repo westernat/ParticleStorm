@@ -2,29 +2,26 @@ package org.mesdag.particlestorm.api;
 
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.function.BiConsumer;
-import java.util.function.ToDoubleFunction;
+import java.util.function.Consumer;
 
-public class RegisterMolangQueriesEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class, listeners -> event -> {
-        for (Callback listener : listeners) {
-            listener.onRegisterMolangQueries(event);
+public class RegisterMolangQueriesEvent{
+    public static final Event<Consumer<RegisterMolangQueriesEvent>> EVENT = EventFactory.createArrayBacked(Consumer.class, listeners -> event -> {
+        for (Consumer<RegisterMolangQueriesEvent> listener : listeners) {
+            listener.accept(event);
         }
     });
 
-    @FunctionalInterface
-    public interface Callback {
-        void onRegisterMolangQueries(RegisterMolangQueriesEvent event);
-    }
+    private final BiConsumer<String, ToFloatFunction<MolangInstance>> variable;
 
-    private final BiConsumer<String, ToDoubleFunction<MolangInstance>> variable;
-
-    public RegisterMolangQueriesEvent(BiConsumer<String, ToDoubleFunction<MolangInstance>> variable) {
+    @ApiStatus.Internal
+    public RegisterMolangQueriesEvent(BiConsumer<String, ToFloatFunction<MolangInstance>> variable) {
         this.variable = variable;
     }
 
-    public void registerVariable(String name, ToDoubleFunction<MolangInstance> value) {
+    public void registerVariable(String name, ToFloatFunction<MolangInstance> value) {
         variable.accept(name, value);
     }
 }

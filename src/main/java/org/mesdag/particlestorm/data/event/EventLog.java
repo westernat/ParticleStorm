@@ -11,15 +11,16 @@ import org.mesdag.particlestorm.api.MolangInstance;
 public record EventLog(String log) implements IEventNode {
     public static final Codec<EventLog> CODEC = Codec.STRING.xmap(EventLog::new, EventLog::log);
 
+    private static final Vector3f vector3f = new Vector3f();
+
     @Override
     public void execute(MolangInstance instance) {
-        Vec3 position;
-        if (instance instanceof IMolangParticleInstance particle) {
-            Vector3f world = particle.getWorldPosition(new Vector3f(), 1.0F);
-            position = new Vec3(world.x, world.y, world.z);
+        if (instance instanceof IMolangParticleInstance p) {
+            p.getEmitter().local2World(vector3f.set((float) p.getX(), (float) p.getY(), (float) p.getZ()), 1);
         } else {
-            position = instance.getPosition();
+            Vec3 pos = instance.getPosition();
+            vector3f.set(pos.x, pos.y, pos.z);
         }
-        ParticleStorm.LOGGER.info("{}[{}]: {}", instance.getIdentity(), position, log);
+        ParticleStorm.LOGGER.info("{}[{},{},{}]: {}", instance.getIdentity(), vector3f.x, vector3f.y, vector3f.z, log);
     }
 }

@@ -1,5 +1,7 @@
 package org.mesdag.particlestorm.particle;
 
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.minecraft.core.particles.ParticleType;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.api.EmitterPresetLoadedEvent;
@@ -11,8 +13,6 @@ import org.mesdag.particlestorm.data.molang.VariableTable;
 import org.mesdag.particlestorm.data.molang.compiler.MolangParser;
 import org.mesdag.particlestorm.data.molang.compiler.value.Variable;
 
-import java.util.HashMap;
-import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 
@@ -25,12 +25,13 @@ public class EmitterPreset {
     public boolean localPosition = false;
     public boolean localRotation = false;
     public boolean localVelocity = false;
+    public boolean localScale = true;
     public EmitterLifetimeEvents lifetimeEvents;
 
     /// For custom preset data
     protected Map<Class<?>, Object> tickets;
 
-    public EmitterPreset(ParticleType<?> type, List<IEmitterComponent> components, Map<String, Map<String, IEventNode>> events) {
+    public EmitterPreset(ParticleType<?> type, List<IEmitterComponent> components, Map<String, Map<String, IEventNode>> events) throws IllegalStateException {
         this.type = type;
         this.components = components;
         this.events = events;
@@ -41,23 +42,32 @@ public class EmitterPreset {
         boolean shape = false;
         for (IEmitterComponent component : components) {
             if (component instanceof EmitterLifetime) {
-                if (lifeTime) throw new IllegalArgumentException("Duplicate emitter lifetime component");
-                else lifeTime = true;
+                if (lifeTime) {
+                    throw new IllegalStateException("Duplicate emitter lifetime component");
+                }
+                lifeTime = true;
             } else if (component instanceof EmitterRate) {
                 if (rate) {
-                    throw new IllegalArgumentException("Duplicate emitter rate component");
+                    throw new IllegalStateException("Duplicate emitter rate component");
+                }
+                rate = true;
+                if (component instanceof EmitterRate.Instant) {
+                    this.emitterRateType = EmitterRate.Type.INSTANT;
+                } else if (component instanceof EmitterRate.Steady) {
+                    this.emitterRateType = EmitterRate.Type.STEADY;
                 } else {
-                    rate = true;
-                    this.emitterRateType = component instanceof EmitterRate.Instant ? EmitterRate.Type.INSTANT
-                            : component instanceof EmitterRate.Steady ? EmitterRate.Type.STEADY : EmitterRate.Type.MANUAL;
+                    this.emitterRateType = EmitterRate.Type.MANUAL;
                 }
             } else if (component instanceof EmitterShape) {
-                if (shape) throw new IllegalArgumentException("Duplicate emitter shape component");
-                else shape = true;
+                if (shape) {
+                    throw new IllegalStateException("Duplicate emitter shape component");
+                }
+                shape = true;
             } else if (component instanceof EmitterLocalSpace localSpace) {
                 this.localPosition = localSpace.position();
                 this.localRotation = localSpace.rotation();
                 this.localVelocity = localSpace.velocity();
+                this.localScale = localSpace.scale();
             } else if (component instanceof EmitterLifetimeEvents e) {
                 this.lifetimeEvents = e;
             }
@@ -67,11 +77,11 @@ public class EmitterPreset {
         }
 
         this.vars = table;
-        EmitterPresetLoadedEvent.EVENT.invoker().onEmitterPresetLoaded(new EmitterPresetLoadedEvent(this));
+        EmitterPresetLoadedEvent.EVENT.invoker().accept(new EmitterPresetLoadedEvent(this));
     }
 
     public <T> void setTicket(Class<T> clazz, T value) {
-        if (tickets == null) this.tickets = new HashMap<>();
+        if (tickets == null) this.tickets = new Reference2ObjectOpenHashMap<>();
         tickets.put(clazz, value);
     }
 
@@ -80,14 +90,14 @@ public class EmitterPreset {
         return tickets == null ? null : (T) tickets.get(clazz);
     }
 
-    private static Hashtable<String, Variable> addDefaultVariables() {
-        Hashtable<String, Variable> table = new Hashtable<>();
+    private static Map<String, Variable> addDefaultVariables() {
+        Map<String, Variable> table = new Object2ObjectOpenHashMap<>();
         table.computeIfAbsent("variable.emitter_age", s -> new Variable(s, i -> i.getEmitter().tickAge()));
         table.computeIfAbsent("variable.emitter_lifetime", s -> new Variable(s, i -> i.getEmitter().tickLifetime()));
-        table.computeIfAbsent("variable.emitter_random_1", s -> new Variable(s, i -> i.getEmitter().emitterRandom1));
-        table.computeIfAbsent("variable.emitter_random_2", s -> new Variable(s, i -> i.getEmitter().emitterRandom2));
-        table.computeIfAbsent("variable.emitter_random_3", s -> new Variable(s, i -> i.getEmitter().emitterRandom3));
-        table.computeIfAbsent("variable.emitter_random_4", s -> new Variable(s, i -> i.getEmitter().emitterRandom4));
+        table.computeIfAbsent("variable.emitter_random_1", s -> new Variable(s, i -> i.getEmitter().getRandom1()));
+        table.computeIfAbsent("variable.emitter_random_2", s -> new Variable(s, i -> i.getEmitter().getRandom2()));
+        table.computeIfAbsent("variable.emitter_random_3", s -> new Variable(s, i -> i.getEmitter().getRandom3()));
+        table.computeIfAbsent("variable.emitter_random_4", s -> new Variable(s, i -> i.getEmitter().getRandom4()));
         return table;
     }
 }

@@ -3,24 +3,19 @@ package org.mesdag.particlestorm.data.molang.compiler.value;
 import org.mesdag.particlestorm.api.MolangInstance;
 import org.mesdag.particlestorm.data.molang.compiler.MathValue;
 
-/**
- * {@link MathValue} value supplier
- *
- * <p>
- * <b>Contract:</b>
- * <br>
- * Assigns a variable to the given value, then returns 0
- */
+/// [MathValue] value supplier
+///
+/// **Contract:**
+///
+/// Assigns a variable to the given value, then returns 0
 public record VariableAssignment(String name, MathValue value) implements MathValue {
     @Override
-    public double get(MolangInstance instance) {
-        double calculated = value.get(instance);
-        Variable variable = instance.getVars().getVariable(name);
-        if (variable == null) {
-            instance.getVars().setValue(name, calculated);
-        } else {
-            variable.set(calculated);
+    public float get(MolangInstance instance) {
+        Variable localVar = instance.getVars().getVariable(name);
+        if (localVar == null) {
+            localVar = instance.getVars().setValue(name, value);
         }
+        localVar.set(value.get(instance));
         return 0;
     }
 

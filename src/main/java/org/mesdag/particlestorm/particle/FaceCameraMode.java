@@ -8,10 +8,14 @@ import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.data.MathHelper;
 import org.mesdag.particlestorm.data.component.ParticleAppearanceBillboard;
 
+/// 每个模式都在**粒子所在的空间**里计算朝向：
+/// 本地空间粒子（`local_rotation` 为 true）算出的是发射器本地空间里的朝向，
+/// 再由 [MolangParticleInstance#render] 统一绕粒子中心变换到世界空间。
+/// 因此那些依赖摄像机的模式必须先把摄像机的方向转进这个空间，否则最后乘上本地旋转就会把粒子转得不再朝向摄像机。
 public enum FaceCameraMode {
     DO_NOTHING {
         @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
+        public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
             quaternion.identity();
         }
     },
@@ -23,10 +27,8 @@ public enum FaceCameraMode {
         private static final Matrix3f mat = new Matrix3f();
 
         @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {}
-
-        @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
+            // 本地空间粒子的坐标是本地坐标，要先变换到世界坐标才能得到正确的方向
             Vector3f xd = toParticleSpace(instance, camera.getPosition().toVector3f().sub(
                     instance.getWorldPosition(worldPos, partialTick)
             )).normalize();
@@ -41,9 +43,6 @@ public enum FaceCameraMode {
     },
     LOOKAT_Y {
         @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {}
-
-        @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
             LOOKAT_XYZ.setRotation(instance, quaternion, camera, partialTick);
             quaternion.x = 0.0F;
@@ -53,64 +52,48 @@ public enum FaceCameraMode {
     ROTATE_XYZ {
         @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
-            setRotation(quaternion, camera, partialTick);
-            toParticleSpace(instance, quaternion);
-        }
-
-        @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
             quaternion.set(camera.rotation());
+            toParticleSpace(instance, quaternion);
         }
     },
     ROTATE_Y {
         @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
-            setRotation(quaternion, camera, partialTick);
-            toParticleSpace(instance, quaternion);
-        }
-
-        @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
             quaternion.set(0.0F, camera.rotation().y, 0.0F, camera.rotation().w);
+            toParticleSpace(instance, quaternion);
         }
     },
     DIRECTION_X {
-        @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
-            quaternion.rotationXYZ(0.0F, Mth.HALF_PI, 0.0F);
-        }
+        private static final Vector3f defaultDir = new Vector3f(0, 0, -1);
+        private static final Quaternionf dirRot = new Quaternionf();
 
         @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
-            if (!setDirectionXRotation(instance, quaternion)) {
-                setRotation(quaternion, camera, partialTick);
-            }
+            quaternion.rotationXYZ(0.0F, Mth.HALF_PI, 0.0F);
+            MathHelper.setFromUnitVectors(defaultDir, instance.getFacingDirection(), dirRot);
+            quaternion.premul(dirRot);
         }
     },
     DIRECTION_Y {
-        @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
-            quaternion.rotationXYZ(Mth.HALF_PI, Mth.PI, 0.0F);
-        }
+        private static final Vector3f defaultDir = new Vector3f(0, 0, -1);
+        private static final Quaternionf dirRot = new Quaternionf();
 
         @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
-            if (!setDirectionYRotation(instance, quaternion)) {
-                setRotation(quaternion, camera, partialTick);
-            }
+            quaternion.rotationXYZ(Mth.HALF_PI, Mth.PI, 0.0F);
+            MathHelper.setFromUnitVectors(defaultDir, instance.getFacingDirection(), dirRot);
+            quaternion.premul(dirRot);
         }
     },
     DIRECTION_Z {
-        @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
-            quaternion.rotationXYZ(0.0F, 0.0F, 0.0F);
-        }
+        private static final Vector3f defaultDir = new Vector3f(0, 0, -1);
+        private static final Quaternionf dirRot = new Quaternionf();
 
         @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
-            if (!setDirectionZRotation(instance, quaternion)) {
-                setRotation(quaternion, camera, partialTick);
-            }
+            quaternion.rotationXYZ(0.0F, 0.0F, 0.0F);
+            MathHelper.setFromUnitVectors(defaultDir, instance.getFacingDirection(), dirRot);
+            quaternion.premul(dirRot);
         }
     },
     LOOKAT_DIRECTION {
@@ -118,9 +101,6 @@ public enum FaceCameraMode {
         private static final Vector3f worldPos = new Vector3f();
         private static final Vector4f t = new Vector4f();
         private static final Matrix4f m = new Matrix4f();
-
-        @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {}
 
         @Override
         public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
@@ -139,108 +119,44 @@ public enum FaceCameraMode {
     },
     EMITTER_TRANSFORM_XY {
         @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
+        public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
             quaternion.rotationXYZ(0.0F, 0.0F, 0.0F);
         }
     },
     EMITTER_TRANSFORM_XZ {
         @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
+        public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
             quaternion.rotationXYZ(Mth.HALF_PI, 0.0F, 0.0F);
         }
     },
     EMITTER_TRANSFORM_YZ {
         @Override
-        public void setRotation(Quaternionf quaternion, Camera camera, float partialTick) {
+        public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
             quaternion.rotationXYZ(0.0F, -Mth.HALF_PI, 0.0F);
         }
     };
 
-    public abstract void setRotation(Quaternionf quaternion, Camera camera, float partialTick);
+    private static final Quaternionf spaceRot = new Quaternionf();
 
-    public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {
-        setRotation(quaternion, camera, partialTick);
-    }
-
-    private static final float DIRECTION_EPSILON = 1.0E-6F;
-    private static final Vector3f WORLD_UP = new Vector3f(0.0F, 1.0F, 0.0F);
-    private static final Vector3f FALLBACK_UP = new Vector3f(0.0F, 0.0F, 1.0F);
-    private static final Vector3f AXIS_X = new Vector3f();
-    private static final Vector3f AXIS_Y = new Vector3f();
-    private static final Vector3f AXIS_Z = new Vector3f();
-    private static final Vector3f TEMP = new Vector3f();
-    private static final Matrix3f DIRECTION_MATRIX = new Matrix3f();
-
-    private static boolean setDirectionXRotation(IMolangParticleInstance instance, Quaternionf quaternion) {
-        if (!readDirection(instance, AXIS_X)) {
-            return false;
-        }
-
-        setUpAxis(AXIS_X, AXIS_Y);
-        AXIS_Z.set(AXIS_X).cross(AXIS_Y).normalize();
-        setFromAxes(quaternion, AXIS_X, AXIS_Y, AXIS_Z);
-        return true;
-    }
-
-    private static boolean setDirectionYRotation(IMolangParticleInstance instance, Quaternionf quaternion) {
-        if (!readDirection(instance, AXIS_Y)) {
-            return false;
-        }
-
-        setUpAxis(AXIS_Y, AXIS_X);
-        AXIS_Z.set(AXIS_X).cross(AXIS_Y).normalize();
-        setFromAxes(quaternion, AXIS_X, AXIS_Y, AXIS_Z);
-        return true;
-    }
-
-    private static boolean setDirectionZRotation(IMolangParticleInstance instance, Quaternionf quaternion) {
-        if (!readDirection(instance, AXIS_Z)) {
-            return false;
-        }
-
-        AXIS_Z.negate();
-        setUpAxis(AXIS_Z, AXIS_Y);
-        AXIS_X.set(AXIS_Y).cross(AXIS_Z).normalize();
-        setFromAxes(quaternion, AXIS_X, AXIS_Y, AXIS_Z);
-        return true;
-    }
-
-    private static boolean readDirection(IMolangParticleInstance instance, Vector3f dest) {
-        dest.set(instance.getFacingDirection());
-        if (dest.lengthSquared() <= DIRECTION_EPSILON) {
-            return false;
-        }
-        dest.normalize();
-        return true;
-    }
-
-    private static void setUpAxis(Vector3f lockedAxis, Vector3f dest) {
-        Vector3f up = java.lang.Math.abs(WORLD_UP.dot(lockedAxis)) > 0.999F ? FALLBACK_UP : WORLD_UP;
-        dest.set(up).sub(TEMP.set(lockedAxis).mul(up.dot(lockedAxis))).normalize();
-    }
-
-    private static void setFromAxes(Quaternionf quaternion, Vector3f xAxis, Vector3f yAxis, Vector3f zAxis) {
-        quaternion.setFromNormalized(DIRECTION_MATRIX.set(
-                xAxis.x, yAxis.x, zAxis.x,
-                xAxis.y, yAxis.y, zAxis.y,
-                xAxis.z, yAxis.z, zAxis.z
-        ).invert());
-    }
-
-    private static Vector3f toParticleSpace(IMolangParticleInstance instance, Vector3f direction) {
+    /// 把世界空间的方向转换到粒子所在的空间（本地空间粒子就是发射器本地空间）
+    private static Vector3f toParticleSpace(IMolangParticleInstance instance, Vector3f vec) {
         Quaternionf rotation = instance.getLocalSpaceRotation();
-        return rotation == null ? direction : direction.rotate(new Quaternionf(rotation).conjugate());
+        return rotation == null ? vec : vec.rotate(spaceRot.set(rotation).conjugate());
     }
 
-    private static Vector4f toParticleSpace(IMolangParticleInstance instance, Vector4f direction) {
+    /// 把世界空间的方向转换到粒子所在的空间，只转换 xyz
+    private static Vector4f toParticleSpace(IMolangParticleInstance instance, Vector4f vec) {
         Quaternionf rotation = instance.getLocalSpaceRotation();
-        return rotation == null ? direction : direction.rotate(new Quaternionf(rotation).conjugate());
+        return rotation == null ? vec : vec.rotate(spaceRot.set(rotation).conjugate());
     }
 
-    private static Quaternionf toParticleSpace(IMolangParticleInstance instance, Quaternionf orientation) {
+    /// 把世界空间的旋转转换到粒子所在的空间
+    private static Quaternionf toParticleSpace(IMolangParticleInstance instance, Quaternionf rot) {
         Quaternionf rotation = instance.getLocalSpaceRotation();
-        return rotation == null ? orientation : orientation.premul(new Quaternionf(rotation).conjugate());
+        return rotation == null ? rot : rot.premul(spaceRot.set(rotation).conjugate());
     }
+
+    public void setRotation(IMolangParticleInstance instance, Quaternionf quaternion, Camera camera, float partialTick) {}
 
     public static FaceCameraMode fromComponent(ParticleAppearanceBillboard.FaceCameraMode faceCameraMode) {
         try {

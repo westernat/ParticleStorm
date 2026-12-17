@@ -1,11 +1,10 @@
 package org.mesdag.particlestorm.data.component;
 
+
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -16,21 +15,20 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.mesdag.particlestorm.PSDiagnostics;
 import org.mesdag.particlestorm.api.*;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.MathHelper;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp3;
 import org.mesdag.particlestorm.data.molang.MolangExp;
-import org.mesdag.particlestorm.particle.EmitterPreset;
 import org.mesdag.particlestorm.particle.MolangParticleEngine;
-import org.mesdag.particlestorm.particle.MolangParticleInstance;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 import org.mesdag.particlestorm.particle.ParticlePreset;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 
 public abstract sealed class EmitterShape implements IEmitterComponent permits EmitterShape.Disc, EmitterShape.Box, EmitterShape.EntityAABB, EmitterShape.Point, EmitterShape.Sphere {
     static final Map<ResourceLocation, Codec<? extends EmitterShape>> MAP = new Object2ObjectOpenHashMap<>();
@@ -50,7 +48,7 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     public void update(ParticleEmitter emitter) {
         if (emitter.spawned) return;
         int count = emitter.spawnRate;
-        if (emitter.spawnChance > 0.0F && emitter.level.getRandom().nextFloat() < emitter.spawnChance) {
+        if (emitter.spawnChance > 0.0F && emitter.level.random.nextFloat() < emitter.spawnChance) {
             count++;
         }
         for (int num = 0; num < count; num++) {
@@ -82,96 +80,69 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
         return id;
     }
 
-    private <T extends Particle & IMolangParticleInstance> boolean emittingParticle(ParticleEmitter emitter) {
-        try {
-            T instance = RegisterCustomParticleTypeEvent.createParticle(emitter);
-            instance.setEmitter(emitter);
+    private <T extends Particle & IMolangParticleInstance> void emittingParticle(ParticleEmitter emitter) {
+        T instance = RegisterCustomParticleTypeEvent.createParticle(emitter);
+        instance.setEmitter(emitter);
 
-            ParticlePreset particlePreset = instance.getPreset();
-            if (particlePreset.initialization != null) {
-                particlePreset.initialization.perRenderExpression().calculate(instance);
-            }
+        ParticlePreset particlePreset = instance.getPreset();
+        if (particlePreset.initialization != null) {
+            particlePreset.initialization.perRenderExpression().calculate(instance);
+            particlePreset.initialization.perUpdateExpression().calculate(instance);
+        }
 
-            Vector3f position = new Vector3f();
-            Vector3f speed = new Vector3f();
-            initializeParticle(instance, position, speed);
-            for (IParticleComponent component : particlePreset.effect.orderedParticleEarlyComponents) {
-                component.apply(instance);
-            }
-            speed.mul(instance.getInitialSpeed());
-            EmitterPreset emitterPreset = emitter.getPreset();
-            speed.mul(emitter.invTickRate);
+        Vector3f position = new Vector3f();
+        Vector3f speed = new Vector3f();
+        initializeParticle(instance, position, speed);
+        for (IParticleComponent component : particlePreset.effect.orderedParticleEarlyComponents) {
+            component.apply(instance);
+        }
+        speed.mul(instance.getInitialSpeed());
+        speed.mul(emitter.invTickRate);
 
-            if (emitter.isLocalSpace()) {
-                if (!emitterPreset.localPosition) {
-                    position.mulDirection(emitter.getLocalSpace());
-                    Vec3 emitterPos = emitter.getPosition();
-                    position.add((float) emitterPos.x, (float) emitterPos.y, (float) emitterPos.z);
-                }
-                if (emitter.getAttachedEntity() != null && emitterPreset.localVelocity) {
-                    Vec3 emitterVec = emitter.getAttachedEntity().getDeltaMovement();
-                    speed.add((float) emitterVec.x, (float) emitterVec.y, (float) emitterVec.z);
-                }
-            } else {
+        if (emitter.isLocalSpace()) {
+            if (!emitter.getPreset().localPosition) {
+                position.mulDirection(emitter.getLocalSpace());
                 Vec3 emitterPos = emitter.getPosition();
                 position.add((float) emitterPos.x, (float) emitterPos.y, (float) emitterPos.z);
             }
-
-            instance.setParticleSpeed(speed.x, speed.y, speed.z);
-            instance.setPos(position.x, position.y, position.z);
-            instance.setPosO(position.x, position.y, position.z);
-            instance.setParticleGroup(emitter.particleGroup);
-
-            for (IParticleComponent component : particlePreset.effect.orderedParticleComponents) {
-                component.apply(instance);
+            Entity attachedEntity = emitter.getAttachedEntity();
+            if (attachedEntity != null && emitter.getPreset().localVelocity) {
+                Vec3 emitterVec = attachedEntity.getDeltaMovement();
+                speed.add((float) emitterVec.x, (float) emitterVec.y, (float) emitterVec.z);
             }
-            instance.setComponents(particlePreset.effect.orderedParticleComponentsWhichRequireUpdate);
-            if (!particlePreset.motionDynamic) instance.setParticleSpeed(0.0, 0.0, 0.0);
-            Minecraft.getInstance().particleEngine.add(instance);
-            emitter.onAdded();
-            MolangParticleEngine.INSTANCE.registerParticle(emitter, instance);
-            if (instance instanceof MolangParticleInstance molang) {
-                PSDiagnostics.infoFirstN("particle-created:" + emitter.id, 12, "particle created runtimeId={} particle={} state={}", emitter.id, emitter.particleId, molang.diagnosticSummary());
-            } else {
-                PSDiagnostics.infoFirstN("particle-created:" + emitter.id, 12, "particle created runtimeId={} particle={} instance={} pos=({}, {}, {}) speed=({}, {}, {}) lifetime={}",
-                        emitter.id,
-                        emitter.particleId,
-                        instance.getClass().getName(),
-                        instance.getX(),
-                        instance.getY(),
-                        instance.getZ(),
-                        instance.getXd(),
-                        instance.getYd(),
-                        instance.getZd(),
-                        instance.self().getLifetime()
-                );
-            }
-            return true;
-        } catch (RuntimeException exception) {
-            PSDiagnostics.error("failed to create particle runtimeId={} particle={} shape={} pos={} spawnRate={}",
-                    emitter.id,
-                    emitter.particleId,
-                    getClass().getSimpleName(),
-                    emitter.pos,
-                    emitter.spawnRate,
-                    exception
-            );
-            return false;
+        } else {
+            Vec3 emitterPos = emitter.getPosition();
+            position.add((float) emitterPos.x, (float) emitterPos.y, (float) emitterPos.z);
         }
+
+        instance.setParticleSpeed(speed.x, speed.y, speed.z);
+        instance.setPos(position.x, position.y, position.z, true);
+        instance.setParticleGroup(emitter.getParticleGroup());
+
+        for (IParticleComponent component : particlePreset.effect.orderedParticleComponents) {
+            component.apply(instance);
+        }
+        if (instance.isDiscarded()) {
+            return;
+        }
+        instance.setComponents(particlePreset.effect.orderedParticleComponentsWhichRequireUpdate);
+        if (!particlePreset.motionDynamic) instance.setParticleSpeed(0.0, 0.0, 0.0);
+        MolangParticleEngine._addParticle(instance);
     }
 
     private static boolean hasSpaceInParticleLimit(ParticleEmitter emitter) {
-        return emitter.hasSpace();
+        Queue<IMolangParticleInstance> queue = MolangParticleEngine._getParticlesForEmitter(emitter);
+        return queue == null || queue.size() < emitter.getParticleGroup().getLimit();
     }
 
     /// This component spawns particles using a disc shape, particles can be spawned inside the shape or on its outer perimeter.
     public static final class Disc extends EmitterShape {
         public static final Codec<Disc> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                FloatMolangExp3.CODEC.fieldOf("offset").orElseGet(() -> FloatMolangExp3.ZERO).forGetter(disc -> disc.offset),
-                FloatMolangExp.CODEC.fieldOf("radius").orElse(FloatMolangExp.ONE).forGetter(disc -> disc.radius),
-                PlaneNormal.CODEC.fieldOf("plane_normal").orElse(PlaneNormal.Y).forGetter(disc -> disc.planeNormal),
-                Direction.CODEC.fieldOf("direction").orElse(Direction.OUTWARDS).forGetter(disc -> disc.direction),
-                Codec.BOOL.fieldOf("surface_only").orElse(false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(disc -> disc.offset),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "radius", () -> FloatMolangExp.ONE).forGetter(disc -> disc.radius),
+                DFUCompat.lenientOptionalFieldOf(PlaneNormal.CODEC, "plane_normal", () -> PlaneNormal.Y).forGetter(disc -> disc.planeNormal),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(disc -> disc.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, Disc::new));
         public static final ResourceLocation ID = registerId("emitter_shape_disc", CODEC);
         /// Specifies the offset from the emitter to emit the particles
@@ -209,17 +180,21 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
             );
         }
 
+        private static final Vector3f y = new Vector3f(0, 1, 0);
+        private static final Vector3f v = new Vector3f();
+        private static final Quaternionf q = new Quaternionf();
+
         @Override
         protected void initializeParticle(MolangInstance instance, Vector3f position, Vector3f speed) {
             position.set(offset.calculate(instance));
             float radius = this.radius.calculate(instance);
-            float op = instance.getLevel().getRandom().nextFloat() * Mth.TWO_PI;
-            float sp = surfaceOnly ? radius : radius * Mth.sqrt(instance.getLevel().getRandom().nextFloat());
+            float op = instance.getLevel().random.nextFloat() * Mth.TWO_PI;
+            float sp = surfaceOnly ? radius : radius * Mth.sqrt(instance.getLevel().random.nextFloat());
             position.x += sp * Mth.cos(op);
             position.z += sp * Mth.sin(op);
             float[] lp = planeNormal.plane.calculate(instance);
             if (!Arrays.equals(lp, PlaneNormal.YN)) {
-                MathHelper.applyQuaternion(MathHelper.setFromUnitVectors(new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(lp), new Quaternionf()), position);
+                MathHelper.applyQuaternion(MathHelper.setFromUnitVectors(y, v.set(lp), q.identity()), position);
             }
             direction.apply(instance, this, position, speed);
         }
@@ -272,10 +247,10 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     /// All particles come out of a box of the specified size from the emitter.
     public static final class Box extends EmitterShape {
         public static final Codec<Box> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                FloatMolangExp3.CODEC.fieldOf("offset").orElse(FloatMolangExp3.ZERO).forGetter(box -> box.offset),
-                FloatMolangExp3.CODEC.fieldOf("half_dimensions").orElse(FloatMolangExp3.ZERO).forGetter(box -> box.halfDimensions),
-                Direction.CODEC.fieldOf("direction").orElse(Direction.OUTWARDS).forGetter(box -> box.direction),
-                Codec.BOOL.fieldOf("surface_only").orElse(false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(box -> box.offset),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "half_dimensions", () -> FloatMolangExp3.ZERO).forGetter(box -> box.halfDimensions),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(box -> box.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, Box::new));
         public static final ResourceLocation ID = registerId("emitter_shape_box", CODEC);
         /// Specifies the offset from the emitter to emit the particles
@@ -311,7 +286,7 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
             float[] offset = this.offset.calculate(instance);
             position.set(offset);
             float[] n = halfDimensions.calculate(instance);
-            RandomSource random = instance.getLevel().getRandom();
+            RandomSource random = instance.getLevel().random;
             position.x += Mth.nextFloat(random, -n[0], n[0]);
             position.y += Mth.nextFloat(random, -n[1], n[1]);
             position.z += Mth.nextFloat(random, -n[2], n[2]);
@@ -342,8 +317,8 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     /// All particles come out of the axis-aligned bounding box AABB for the entity the emitter is attached to, or the emitter point if no entity.
     public static final class EntityAABB extends EmitterShape {
         public static final Codec<EntityAABB> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                Direction.CODEC.fieldOf("direction").orElse(Direction.OUTWARDS).forGetter(entityAABB -> entityAABB.direction),
-                Codec.BOOL.fieldOf("surface_only").orElse(false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(entityAABB -> entityAABB.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, EntityAABB::new));
         public static final ResourceLocation ID = registerId("emitter_shape_entity_aabb", CODEC);
         public final Direction direction;
@@ -366,12 +341,10 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
         @Override
         protected void initializeParticle(MolangInstance instance, Vector3f position, Vector3f speed) {
             Entity attachedEntity = instance.getAttachedEntity();
-            if (attachedEntity == null) {
-                throw new IllegalStateException("EmitterShape.EntityAABB requires an attached entity, but the emitter is not bound to any entity");
-            }
+            assert attachedEntity != null : "attach entity could not be null";
             EntityDimensions dimensions = attachedEntity.getDimensions(attachedEntity.getPose());
             Vector3f n = new Vector3f(dimensions.width, dimensions.height, dimensions.width).mul(0.5F);
-            RandomSource random = instance.getLevel().getRandom();
+            RandomSource random = instance.getLevel().random;
             position.x = Mth.nextFloat(random, -n.x, n.x);
             position.y = Mth.nextFloat(random, -n.y, n.y);
             position.z = Mth.nextFloat(random, -n.z, n.z);
@@ -400,8 +373,8 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
     /// All particles come out of a point offset from the emitter.
     public static final class Point extends EmitterShape {
         public static final Codec<Point> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                FloatMolangExp3.CODEC.fieldOf("offset").orElse(FloatMolangExp3.ZERO).forGetter(point -> point.offset),
-                Direction.CODEC.fieldOf("direction").orElse(Direction.OUTWARDS).forGetter(point -> point.direction)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(point -> point.offset),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(point -> point.direction)
         ).apply(instance, Point::new));
         public static final ResourceLocation ID = registerId("emitter_shape_point", CODEC);
         /// Specifies the offset from the emitter to emit the particles
@@ -458,10 +431,10 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
 
     public static final class Sphere extends EmitterShape {
         public static final Codec<Sphere> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                FloatMolangExp3.CODEC.fieldOf("offset").orElse(FloatMolangExp3.ZERO).forGetter(sphere -> sphere.offset),
-                FloatMolangExp.CODEC.fieldOf("radius").orElse(FloatMolangExp.ONE).forGetter(sphere -> sphere.radius),
-                Direction.CODEC.fieldOf("direction").orElse(Direction.OUTWARDS).forGetter(sphere -> sphere.direction),
-                Codec.BOOL.fieldOf("surface_only").orElse(false).forGetter(EmitterShape::isSurfaceOnly)
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "offset", () -> FloatMolangExp3.ZERO).forGetter(sphere -> sphere.offset),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "radius", () -> FloatMolangExp.ONE).forGetter(sphere -> sphere.radius),
+                DFUCompat.lenientOptionalFieldOf(Direction.CODEC, "direction", () -> Direction.OUTWARDS).forGetter(sphere -> sphere.direction),
+                DFUCompat.lenientOptionalFieldOf(Codec.BOOL, "surface_only", () -> false).forGetter(EmitterShape::isSurfaceOnly)
         ).apply(instance, Sphere::new));
         public static final ResourceLocation ID = registerId("emitter_shape_sphere", CODEC);
         /// Specifies the offset from the emitter to emit the particles
@@ -499,8 +472,8 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
         protected void initializeParticle(MolangInstance invTickRate, Vector3f position, Vector3f speed) {
             position.set(offset.calculate(invTickRate));
             float a = radius.calculate(invTickRate);
-            position.x = surfaceOnly ? a : a * invTickRate.getLevel().getRandom().nextFloat();
-            MathHelper.applyEuler(MathHelper.getRandomEuler(invTickRate.getLevel().getRandom()), position);
+            position.x = surfaceOnly ? a : a * invTickRate.getLevel().random.nextFloat();
+            MathHelper.applyEuler(MathHelper.getRandomEuler(invTickRate.getLevel().random), position);
             direction.apply(invTickRate, this, position, speed);
         }
 
@@ -526,11 +499,10 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
         public static final Direction INWARDS = new Direction("inwards", FloatMolangExp3.ZERO);
         /// Particle direction away from center of shape
         public static final Direction OUTWARDS = new Direction("outwards", FloatMolangExp3.ZERO);
-        public static final Codec<Direction> DIRECTION_CODEC = Codec.STRING.comapFlatMap(name -> switch (name) {
-            case "inwards" -> DataResult.success(INWARDS);
-            case "outwards" -> DataResult.success(OUTWARDS);
-            default -> DataResult.error(() -> "Unknown emitter direction: " + name);
-        }, Direction::name);
+        public static final Codec<Direction> DIRECTION_CODEC = Codec.STRING.xmap(
+                name -> "inwards".equals(name) ? INWARDS : OUTWARDS,
+                Direction::getSerializedName
+        );
         public static final Codec<Direction> CODEC = Codec.either(DIRECTION_CODEC, FloatMolangExp3.CODEC).xmap(
                 either -> either.map(dir -> dir, list -> new Direction("custom", list)),
                 dir -> dir.direct == FloatMolangExp3.ZERO ? Either.left(dir) : Either.right(dir.direct)
@@ -546,7 +518,7 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
                 speed.set(instance.getEmitter().inheritedParticleSpeed);
             } else if (this == INWARDS || this == OUTWARDS) {
                 if (shape.isPoint()) {
-                    MathHelper.applyEuler(MathHelper.getRandomEuler(instance.getLevel().getRandom()), speed.set(1, 0, 0));
+                    MathHelper.applyEuler(MathHelper.getRandomEuler(instance.getLevel().random), speed.set(1, 0, 0));
                 } else {
                     speed.set(position);
                     if (speed.x != 0.0F || speed.y != 0.0F || speed.z != 0.0F) {

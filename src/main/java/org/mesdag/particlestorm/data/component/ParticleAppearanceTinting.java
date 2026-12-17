@@ -1,15 +1,17 @@
 package org.mesdag.particlestorm.data.component;
 
+
 import com.google.common.collect.ImmutableMap;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
-import org.mesdag.particlestorm.data.ParticleCodecs;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Tuple;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
 import org.mesdag.particlestorm.api.MolangInstance;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 
@@ -17,6 +19,7 @@ import java.util.*;
 import java.util.stream.Stream;
 
 public record ParticleAppearanceTinting(Color color, ColorField colorField) implements IParticleComponent {
+    public static final ResourceLocation ID = new ResourceLocation("particle_appearance_tinting");
     public static final Codec<ParticleAppearanceTinting> CODEC = Codec.either(Color.CODEC, ColorField.CODEC).xmap(
             either -> either.map(c -> new ParticleAppearanceTinting(c, ColorField.EMPTY), f -> new ParticleAppearanceTinting(Color.EMPTY, f)),
             tinting -> tinting.colorField == ColorField.EMPTY ? Either.left(tinting.color) : Either.right(tinting.colorField)
@@ -75,8 +78,8 @@ public record ParticleAppearanceTinting(Color color, ColorField colorField) impl
     @Override
     public void apply(IMolangParticleInstance instance) {
         if (color.interpolant.initialized() && !color.gradient.map.isEmpty()) {
-            float interpolant = Mth.clamp(color.interpolant.calculate(instance), 0.0F, 1.0F);
-            float[] calculated = getCalculatedColor(instance, color.gradient.list, interpolant);
+            float interpolant = color.interpolant.calculate(instance);
+            float[] calculated = getCalculatedColor(instance, color.gradient.list, interpolant / color.gradient.range);
             instance.setColor(calculated[0], calculated[1], calculated[2], calculated[3]);
         } else {
             float[] color = colorField.calculate(instance);
@@ -105,8 +108,8 @@ public record ParticleAppearanceTinting(Color color, ColorField colorField) impl
     public record Color(Gradient gradient, FloatMolangExp interpolant) {
         public static final Color EMPTY = new Color(Gradient.EMPTY, FloatMolangExp.ZERO);
         public static final Codec<Color> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                Gradient.CODEC.fieldOf("gradient").orElse(Gradient.EMPTY).forGetter(Color::gradient),
-                FloatMolangExp.CODEC.fieldOf("interpolant").orElse(FloatMolangExp.ZERO).forGetter(Color::interpolant)
+                DFUCompat.lenientOptionalFieldOf(Gradient.CODEC, "gradient", () -> Gradient.EMPTY).forGetter(Color::gradient),
+                DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "interpolant", () -> FloatMolangExp.ZERO).forGetter(Color::interpolant)
         ).apply(instance, Color::new));
 
         @Override
@@ -119,7 +122,7 @@ public record ParticleAppearanceTinting(Color color, ColorField colorField) impl
 
         public static final class Gradient {
             public static final Gradient EMPTY = new Gradient(Map.of());
-            public static final Codec<Gradient> CODEC = Codec.either(Codec.list(ColorField.CODEC), Codec.unboundedMap(Codec.STRING, ColorField.CODEC)).xmap(
+            public static final Codec<Gradient> CODEC = Codec.either(ColorField.CODEC.listOf(), Codec.unboundedMap(Codec.STRING, ColorField.CODEC)).xmap(
                     either -> either.map(l -> {
                         float step = 1.0F / l.size();
                         Iterator<ColorField> iterator = l.iterator();
@@ -164,7 +167,7 @@ public record ParticleAppearanceTinting(Color color, ColorField colorField) impl
 
     public record ColorField(FloatMolangExp red, FloatMolangExp green, FloatMolangExp blue, FloatMolangExp alpha) {
         public static final ColorField EMPTY = new ColorField(FloatMolangExp.ZERO, FloatMolangExp.ZERO, FloatMolangExp.ZERO, FloatMolangExp.ZERO);
-        public static final Codec<ColorField> CODEC = Codec.either(Codec.STRING, ParticleCodecs.list(FloatMolangExp.CODEC, 3, 4)).xmap(
+        public static final Codec<ColorField> CODEC = Codec.either(Codec.STRING, FloatMolangExp.CODEC.listOf()).xmap(
                 either -> either.map(hex -> {
                     hex = hex.replace("#", "");
                     if (hex.length() != 6 && hex.length() != 8) throw new IllegalArgumentException("The size is not allowed");

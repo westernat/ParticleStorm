@@ -18,22 +18,22 @@ public interface MolangInstance {
 
     float tickLifetime();
 
-    double getRandom1();
+    float getRandom1();
 
-    double getRandom2();
+    float getRandom2();
 
-    double getRandom3();
+    float getRandom3();
 
-    double getRandom4();
+    float getRandom4();
 
     ResourceLocation getIdentity();
 
     Vec3 getPosition();
 
-    @Nullable Entity getAttachedEntity();
+    @Nullable ParticleEmitterAttachable getAttached();
 
-    default @Nullable ParticleEmitterAttachable getAttached() {
-        return getEmitter().getAttached();
+    default @Nullable Entity getAttachedEntity() {
+        return getAttached() instanceof Entity entity ? entity : null;
     }
 
     float getInvTickRate();

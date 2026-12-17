@@ -1,27 +1,22 @@
 package org.mesdag.particlestorm.particle;
 
 import com.google.common.collect.Iterables;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.PSGameClient;
-import org.mesdag.particlestorm.api.IEventNode;
-import org.mesdag.particlestorm.api.IParticleComponent;
-import org.mesdag.particlestorm.api.MolangInstance;
-import org.mesdag.particlestorm.api.ParticlePresetLoadedEvent;
+import org.mesdag.particlestorm.api.*;
 import org.mesdag.particlestorm.data.DefinedParticleEffect;
 import org.mesdag.particlestorm.data.component.*;
 import org.mesdag.particlestorm.data.curve.ParticleCurve;
 import org.mesdag.particlestorm.data.description.DescriptionMaterial;
-import org.mesdag.particlestorm.data.event.NodeMolangExp;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.data.molang.VariableTable;
 import org.mesdag.particlestorm.data.molang.compiler.MolangParser;
 import org.mesdag.particlestorm.data.molang.compiler.value.Variable;
 
-import java.util.HashMap;
-import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 
@@ -31,9 +26,8 @@ public class ParticlePreset {
     public DefinedParticleEffect effect;
     public ParticleRenderType renderType;
     public FaceCameraMode facingCameraMode;
-    public float minSpeedThresholdSqr;
     public boolean environmentLighting;
-    public ParticleLifeTimeEvents lifeTimeEvents;
+    public @Nullable ParticleLifeTimeEvents lifeTimeEvents;
     public List<ParticleMotionCollision.Event> collisionEvents = List.of();
     public float invTextureWidth;
     public float invTextureHeight;
@@ -58,19 +52,19 @@ public class ParticlePreset {
             this.renderType = PSGameClient.PARTICLE_BLEND;
         } else if (material == DescriptionMaterial.PARTICLE_SHEET_TRANSLUCENT) {
             this.renderType = ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
-        } else if (material == DescriptionMaterial.particles_alpha || material == DescriptionMaterial.PARTICLE_SHEET_LIT || material == DescriptionMaterial.CUSTOM) {
-            this.renderType = ParticleRenderType.PARTICLE_SHEET_OPAQUE;
+        } else if (material == DescriptionMaterial.particles_alpha || material == DescriptionMaterial.PARTICLE_SHEET_LIT) {
+            this.renderType = ParticleRenderType.PARTICLE_SHEET_LIT;
+        } else if (material == DescriptionMaterial.CUSTOM) {
+            this.renderType = ParticleRenderType.CUSTOM;
         } else {
             this.renderType = ParticleRenderType.NO_RENDER;
         }
         if (effect.components.get(ParticleAppearanceBillboard.ID) instanceof ParticleAppearanceBillboard component) {
             this.facingCameraMode = FaceCameraMode.fromComponent(component.faceCameraMode());
-            this.minSpeedThresholdSqr = Mth.square(Math.max(component.direction().minSpeedThreshold(), 0.0F));
             this.invTextureWidth = 1.0F / component.uv().texturewidth();
             this.invTextureHeight = 1.0F / component.uv().textureheight();
         } else {
             this.facingCameraMode = FaceCameraMode.DO_NOTHING;
-            this.minSpeedThresholdSqr = 0;
             this.invTextureWidth = 1;
             this.invTextureHeight = 1;
         }
@@ -81,20 +75,16 @@ public class ParticlePreset {
         MolangParser parser = new MolangParser(table);
         if (motionCollision != null) {
             this.collisionEvents = motionCollision.events();
-            for (ParticleMotionCollision.Event event : collisionEvents) {
-                Map<String, IEventNode> nodes = effect.events.get(event.event());
-                if (nodes == null) continue;
-                for (IEventNode node : nodes.values()) {
-                    if (node instanceof NodeMolangExp exp) {
-                        exp.compile(parser);
-                    }
-                }
+        }
+        for (Map<String, IEventNode> map : effect.events.values()) {
+            for (IEventNode node : map.values()) {
+                node.doCompile(parser);
             }
         }
         this.motionDynamic = effect.components.containsKey(ParticleMotionDynamic.ID);
         this.initialization = (ParticleInitialization) effect.components.get(ParticleInitialization.ID);
-
         for (Map.Entry<String, ParticleCurve> entry : effect.curves.entrySet()) {
+            String curveKey = entry.getKey();
             ParticleCurve curve = entry.getValue();
             curve.input.compile(parser);
             curve.horizontalRange.compile(parser);
@@ -103,10 +93,15 @@ public class ParticlePreset {
                     exp.compile(parser);
                 }
             });
-            String name = applyPrefixAliases(entry.getKey(), "variable.", "v.");
-            table.table.put(name, new Variable(name, p -> curve.calculate(p, name)));
+            String name = applyPrefixAliases(curveKey, "variable.", "v.");
+            table.table.put(name, new Variable(name, p -> {
+                if (p instanceof IMolangParticleInstance particle) {
+                    ParticleCurve latest = particle.getPreset().effect.curves.get(curveKey);
+                    return latest == null ? 0.0F : latest.calculate(p, name);
+                }
+                return curve.calculate(p, name);
+            }));
         }
-
         for (IParticleComponent component : Iterables.concat(effect.orderedParticleEarlyComponents, effect.orderedParticleComponents)) {
             assert component != null;
             for (MolangExp exp : component.getAllMolangExp()) {
@@ -114,11 +109,11 @@ public class ParticlePreset {
             }
         }
         this.vars = table;
-        ParticlePresetLoadedEvent.EVENT.invoker().onParticlePresetLoaded(new ParticlePresetLoadedEvent(this));
+        ParticlePresetLoadedEvent.EVENT.invoker().accept(new ParticlePresetLoadedEvent(this));
     }
 
     public <T> void setTicket(Class<T> clazz, T value) {
-        if (tickets == null) this.tickets = new HashMap<>();
+        if (tickets == null) this.tickets = new Reference2ObjectOpenHashMap<>();
         tickets.put(clazz, value);
     }
 
@@ -127,8 +122,8 @@ public class ParticlePreset {
         return tickets == null ? null : (T) tickets.get(clazz);
     }
 
-    private static Hashtable<String, Variable> addDefaultVariables() {
-        Hashtable<String, Variable> table = new Hashtable<>();
+    private static Map<String, Variable> addDefaultVariables() {
+        Map<String, Variable> table = new Object2ObjectOpenHashMap<>();
         table.computeIfAbsent("variable.particle_age", s -> new Variable(s, MolangInstance::tickAge));
         table.computeIfAbsent("variable.particle_lifetime", s -> new Variable(s, MolangInstance::tickLifetime));
         table.computeIfAbsent("variable.particle_random_1", s -> new Variable(s, MolangInstance::getRandom1));

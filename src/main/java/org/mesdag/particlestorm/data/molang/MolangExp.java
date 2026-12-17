@@ -2,6 +2,7 @@ package org.mesdag.particlestorm.data.molang;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.Util;
+import net.minecraft.network.FriendlyByteBuf;
 import org.mesdag.particlestorm.api.MolangInstance;
 import org.mesdag.particlestorm.data.molang.compiler.MathValue;
 import org.mesdag.particlestorm.data.molang.compiler.MolangParser;
@@ -11,7 +12,7 @@ import org.mesdag.particlestorm.data.molang.compiler.value.Constant;
 import java.util.Map;
 
 public class MolangExp {
-    public static final MolangExp EMPTY = Util.make(new MolangExp(""), exp -> exp.variable = new Constant(0.0));
+    public static final MolangExp EMPTY = Util.make(new MolangExp(""), exp -> exp.variable = new Constant(0));
     public static final Codec<MolangExp> CODEC = Codec.STRING.xmap(MolangExp::new, MolangExp::getExpStr);
     protected final String expStr;
     protected MathValue variable;
@@ -57,22 +58,27 @@ public class MolangExp {
 
     public float calculate(MolangInstance instance) {
         if (!initialized()) return 0.0F;
-        return (float) variable.get(instance);
+        return variable.get(instance);
+    }
+
+    public void markImmutable() {
+        this.immutable = true;
     }
 
     public MathValue getVariable() {
         return variable;
     }
 
-    public void markImmutable() {
-        this.immutable = true;
-        if (variable != null) {
-            variable.markImmutable();
-        }
-    }
-
     public boolean initialized() {
         return variable != null;
+    }
+
+    public void writeToNetwork(FriendlyByteBuf buf) {
+        buf.writeUtf(expStr);
+    }
+
+    public static MolangExp fromNetwork(FriendlyByteBuf buf) {
+        return new MolangExp(buf.readUtf());
     }
 
     @Override

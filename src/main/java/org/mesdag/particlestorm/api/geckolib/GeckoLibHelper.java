@@ -1,152 +1,209 @@
 package org.mesdag.particlestorm.api.geckolib;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.Minecraft;
+import com.mojang.datafixers.DSL;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntIterator;
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4x3f;
-import org.joml.Quaternionf;
-import org.mesdag.particlestorm.PSDiagnostics;
+import org.mesdag.particlestorm.ParticleStorm;
 import org.mesdag.particlestorm.api.ParticleEmitterAttachable;
-import org.mesdag.particlestorm.mixed.IEntity;
-import org.mesdag.particlestorm.mixed.IBlockEntity;
 import org.mesdag.particlestorm.data.molang.MolangExp;
+import org.mesdag.particlestorm.mixed.IPSAnimatableInstanceCache;
 import org.mesdag.particlestorm.mixed.IPSAnimationController;
 import org.mesdag.particlestorm.mixed.IPSGeoBone;
+import org.mesdag.particlestorm.mixed.IPSParticleKeyframeData;
 import org.mesdag.particlestorm.particle.MolangParticleEngine;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
+import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.keyframe.event.data.ParticleKeyframeData;
-import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.loading.json.raw.LocatorValue;
 
-import java.util.HashMap;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class GeckoLibHelper {
-    private static final Map<AnimatableInstanceCache, Map<LocatorParticleKey, BoundEmitter>> LOCATOR_EMITTERS = new WeakHashMap<>();
+    static BlockEntityType<TestBlock.Entity> TEST_ENTITY;
 
-    private static final List<Runnable> RELOAD_CALLBACKS = new ArrayList<>();
+    public static void registerStuffs() {
+        Block TEST = Registry.register(BuiltInRegistries.BLOCK, ParticleStorm.asResource("test_block"), new TestBlock());
+        TEST_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, ParticleStorm.asResource("test_entity"), BlockEntityType.Builder.of(TestBlock.Entity::new, TEST).build(DSL.remainderType()));
+    }
 
-    private GeckoLibHelper() {}
+    public static void registerRenderers() {
+        BlockEntityRenderers.register(TEST_ENTITY, ExampleBlockEntityRenderer::new);
+        EntityRendererRegistry.register(EntityType.CREEPER, ReplacedCreeperRenderer::new);
+    }
 
     public static void postEvent() {
-        RegisterLocatorPreTransformerEvent.postEvent();
+        RegisterLocatorPreTransformerEvent.EVENT.invoker().accept(new RegisterLocatorPreTransformerEvent());
     }
 
-    public static void addReloadCallback(Runnable callback) {
-        RELOAD_CALLBACKS.add(callback);
-    }
+    /// @return true means failed to add emitter
+    public static boolean processParticleEffect(@Nullable GeoAnimatable animatable, AnimationController<?> controller, ParticleKeyframeData keyframeData) {
+        List<GeoBone> bones = IPSAnimationController.of(controller).particlestorm$getBonesWhichHasLocators();
+        if (bones.isEmpty()) return true;
 
-    public static void clearReloadCallbacks() {
-        RELOAD_CALLBACKS.clear();
-        LOCATOR_EMITTERS.clear();
-    }
-
-    public static void afterReload() {
-        LOCATOR_EMITTERS.clear();
-        for (Runnable callback : List.copyOf(RELOAD_CALLBACKS)) {
-            callback.run();
-        }
-    }
-
-    public static void processParticleEffect(@Nullable GeoAnimatable animatable, AnimationController<?> controller, ParticleKeyframeData keyframeData) {
-        try {
-            if (animatable == null) return;
-            Entity entity = animatable instanceof Entity value ? value
-                    : animatable instanceof WithCurrentEntity replaced ? replaced.getCurrentEntity() : null;
-            BlockEntity blockEntity = animatable instanceof BlockEntity value ? value : null;
-            ParticleEmitterAttachable attachable = entity != null ? IEntity.of(entity)
-                    : blockEntity != null ? IBlockEntity.of(blockEntity)
-                    : animatable instanceof ParticleEmitterAttachable value ? value : null;
-            Level level = attachable != null ? attachable.getLevel() : Minecraft.getInstance().level;
-            if (level == null) return;
-            Vec3 basePos = attachable != null ? attachable.getPos() : Vec3.ZERO;
-            ResourceLocation particleId = new ResourceLocation(keyframeData.getEffect());
-            String locatorName = keyframeData.getLocator();
-            if (locatorName == null || locatorName.isBlank()) {
-                createEmitter(level, basePos, particleId, attachable);
-                return;
+        IPSParticleKeyframeData iData = IPSParticleKeyframeData.of(keyframeData);
+        ParticleEmitterAttachable attachable;
+        Object obj = animatable;
+        if (animatable instanceof WithCurrentEntity wit) {
+            Entity entity = wit.getCurrentEntity();
+            if (entity != null) {
+                obj = entity;
             }
-
-            Map<LocatorParticleKey, BoundEmitter> bindings = LOCATOR_EMITTERS.computeIfAbsent(animatable.getAnimatableInstanceCache(), ignored -> new HashMap<>());
-            LocatorParticleKey key = new LocatorParticleKey(locatorName, particleId);
-            BoundEmitter current = bindings.get(key);
-            if (current != null && isActive(current.emitter()) && current.emitter().level == level) return;
-            for (GeoBone bone : IPSAnimationController.of(controller).particlestorm$getBonesWhichHasLocators()) {
-                Map<String, LocatorValue> locators = IPSGeoBone.of(bone).particlestorm$getLocators();
-                LocatorValue locator = locators == null ? null : locators.get(locatorName);
-                if (locator == null) continue;
-                ParticleEmitter emitter = createEmitter(level, basePos, particleId, attachable);
-                emitter.parentSpace = new Matrix4x3f();
-                bindings.put(key, new BoundEmitter(emitter, bone, locator));
-                return;
-            }
-        } catch (RuntimeException exception) {
-            PSDiagnostics.warnOnce("geckolib-particle-keyframe:" + keyframeData.getEffect(), "GeckoLib particle keyframe failed effect={} locator={} error={}",
-                    keyframeData.getEffect(), keyframeData.getLocator(), exception.getMessage());
         }
+        if (obj instanceof ParticleEmitterAttachable att) {
+            attachable = att;
+            if (att.getLevel() == null || att.isDiscarded()) return true;
+        } else {
+            return true;
+        }
+        ResourceLocation particle = iData.particlestorm$getParticle();
+        MolangExp expression = iData.particlestorm$getExpression(attachable.getVariableTable());
+        IPSAnimatableInstanceCache cache = IPSAnimatableInstanceCache.of(animatable.getAnimatableInstanceCache());
+        for (GeoBone bone : bones) {
+            String sl = keyframeData.getLocator();
+            if (sl.isEmpty()) {
+                MolangParticleEngine.attachTo(att, particle, expression);
+                continue;
+            }
+            LocatorValue locator = IPSGeoBone.of(bone).particlestorm$getLocators().get(sl);
+            if (locator == null) continue;
+            Object2ObjectMap<LocatorValue, IntList> ids = cache.particlestorm$getCachedId();
+            IntList integers = ids.computeIfAbsent(locator, l -> new IntArrayList());
+            // 缓存列表是按 locator 存的，但一个 locator 可以同时承载多个不同的 particle
+            // （一个关键帧可以有多个 particle_effects，GeckoLib 会逐个调用本方法）。
+            // 这里只做两件事：清掉已经失效的 id（否则列表会无限增长，最终把渲染线程卡死），
+            // 以及确认「当前 particle」是否已有存活的 emitter；没有才新建。
+            // 上一轮 cycle 的 emitter 由 removeEmittersWhenAnimationChange 在 resetEventKeyFrames
+            // 时统一清掉，所以每次关键帧触发都会从头播放，不会复用上一轮。
+            boolean hasValid = false;
+            for (int i = integers.size() - 1; i >= 0; i--) {
+                int id = integers.getInt(i);
+                ParticleEmitter current = MolangParticleEngine._getEmitter(id);
+                if (current == null || current.isRemoved()) {
+                    integers.removeInt(i);
+                } else if (particle.equals(current.particleId)) {
+                    hasValid = true;
+                }
+            }
+            if (!hasValid) {
+                createNeoOne(attachable, particle, expression, integers, locator, cache);
+            }
+        }
+        return false;
     }
 
-    private static ParticleEmitter createEmitter(Level level, Vec3 pos, ResourceLocation particleId, @Nullable ParticleEmitterAttachable attachable) {
-        ParticleEmitter emitter = new ParticleEmitter(level, pos, particleId, MolangExp.EMPTY);
-        MolangParticleEngine.INSTANCE.addEmitter(emitter);
+    private static void createNeoOne(ParticleEmitterAttachable attachable, ResourceLocation particle, MolangExp expression, IntList integers, LocatorValue locator, IPSAnimatableInstanceCache cache) {
+        ParticleEmitter emitter = new ParticleEmitter(attachable.getLevel(), attachable.getPos(), particle, expression);
+        MolangParticleEngine._addEmitter(emitter);
+        integers.add(emitter.id);
         emitter.attach(attachable);
-        return emitter;
-    }
-
-    private static boolean isActive(ParticleEmitter emitter) {
-        return !emitter.isRemoved() && MolangParticleEngine.INSTANCE.getEmitter(emitter.id) == emitter;
+        if (cache.particlestorm$getLocatorState(locator) == null) {
+            cache.particlestorm$createLocatorState(locator);
+        }
     }
 
     public static void setCurrentEntity(GeoAnimatable animatable, @Nullable Entity entity) {
-        if (animatable instanceof WithCurrentEntity replaced) {
-            replaced.setCurrentEntity(entity);
+        if (animatable instanceof WithCurrentEntity withCurrentEntity) {
+            withCurrentEntity.setCurrentEntity(entity);
         }
     }
 
-    public static void removeEmittersWhenAnimationChange(AnimationController.State animationState, AnimatableInstanceCache cache) {
-        if (animationState != AnimationController.State.TRANSITIONING) return;
-        Map<LocatorParticleKey, BoundEmitter> bindings = LOCATOR_EMITTERS.remove(cache);
-        if (bindings != null) {
-            for (BoundEmitter bound : bindings.values()) {
-                if (isActive(bound.emitter())) MolangParticleEngine.INSTANCE.removeEmitter(bound.emitter(), false);
+    /// 动画切换、循环重播、停止时都会经过 [AnimationController#resetEventKeyFrames]，
+    /// 此时上一轮关键帧缓存的 emitter 必须全部清掉，否则下一轮关键帧会复用旧 emitter，
+    /// 表现为 locator 上还在播上一轮的粒子。
+    ///
+    /// 注意：循环重播时 `animationState` 仍然是 `RUNNING`（不是 `TRANSITIONING`），
+    /// 所以不能只在 `TRANSITIONING` 时清。
+    public static void removeEmittersWhenAnimationChange(AnimationController.State state, AnimatableInstanceCache cache) {
+        Object2ObjectMap<LocatorValue, IntList> ids = IPSAnimatableInstanceCache.of(cache).particlestorm$getCachedId();
+        if (ids.isEmpty()) return;
+        for (IntList integers : ids.values()) {
+            IntIterator ii = integers.intIterator();
+            while (ii.hasNext()) {
+                MolangParticleEngine._removeEmitter(ii.nextInt());
+            }
+        }
+        ids.clear();
+    }
+
+    private static final Matrix4x3f mat = new Matrix4x3f();
+
+    public static void transformLocator(GeoBone bone, GeoAnimatable animatable, float partialTick) {
+        Map<String, LocatorValue> locators = IPSGeoBone.of(bone).particlestorm$getLocators();
+        if (locators == null || locators.isEmpty()) return;
+        mat.identity();
+        RegisterLocatorPreTransformerEvent.getTransformer(animatable).transform(bone, animatable, mat, partialTick);
+        IPSAnimatableInstanceCache cache = IPSAnimatableInstanceCache.of(animatable.getAnimatableInstanceCache());
+        for (LocatorValue locator : locators.values()) {
+            IntList integers = cache.particlestorm$getCachedId().get(locator);
+            if (integers == null || integers.isEmpty()) continue;
+            IntIterator iter = integers.intIterator();
+            while (iter.hasNext()) {
+                ParticleEmitter emitter = MolangParticleEngine._getEmitter(iter.nextInt());
+                if (emitter == null || emitter.isRemoved()) continue;
+                LocatorState state = cache.particlestorm$getLocatorState(locator);
+                if (state == null) continue;
+                emitter.setLocalSpace(new Matrix4x3f(mat)
+                        .rotateXYZ(state.rx, state.ry, state.rz)
+                        .translate(state.px, state.py, state.pz), true);
             }
         }
     }
 
-    public static void transformLocator(GeoBone bone, GeoAnimatable animatable, float partialTick) {
-        Map<LocatorParticleKey, BoundEmitter> bindings = LOCATOR_EMITTERS.get(animatable.getAnimatableInstanceCache());
-        if (bindings == null || bindings.isEmpty()) return;
-        bindings.values().removeIf(bound -> !isActive(bound.emitter()));
-        PoseStack poseStack = new PoseStack();
-        RegisterLocatorPreTransformerEvent.getTransformer(animatable).transform(bone, animatable, poseStack, partialTick);
-        for (BoundEmitter bound : bindings.values()) {
-            if (bound.bone() != bone) continue;
-            LocatorValue locator = bound.locator();
-            double[] offset = locator.locatorClass() == null ? locator.values() : locator.locatorClass().offset();
-            double[] rotation = locator.locatorClass() == null ? new double[3] : locator.locatorClass().rotation();
-            poseStack.pushPose();
-            poseStack.mulPose(new Quaternionf().rotationXYZ(
-                    (float) Math.toRadians(rotation[0]), (float) Math.toRadians(rotation[1]), (float) Math.toRadians(rotation[2])));
-            poseStack.translate(-offset[0] / 16.0, offset[1] / 16.0, offset[2] / 16.0);
-            ParticleEmitter emitter = bound.emitter();
-            poseStack.last().pose().get4x3(emitter.parentSpace);
-            Vec3 basePos = emitter.getAttached() != null ? emitter.getAttached().getPos() : Vec3.ZERO;
-            emitter.setPos(basePos.add(emitter.parentSpace.m30(), emitter.parentSpace.m31(), emitter.parentSpace.m32()));
-            poseStack.popPose();
-        }
+    private static final AtomicInteger reloadGeneration = new AtomicInteger();
+
+    public static int getReloadGeneration() {
+        return reloadGeneration.get();
     }
 
-    private record LocatorParticleKey(String locator, ResourceLocation particleId) {}
-    private record BoundEmitter(ParticleEmitter emitter, GeoBone bone, LocatorValue locator) {}
+    public static void afterReload() {
+        reloadGeneration.incrementAndGet();
+    }
+
+    public static class LocatorState {
+        private final float px, py, pz;
+        private final float rx, ry, rz;
+
+        public LocatorState(LocatorValue locator) {
+            double[] offset = getLocatorOffset(locator);
+            double[] rotation = getLocatorRotation(locator);
+            this.px = -(float) (offset[0] * 0.0625);
+            this.py = (float) (offset[1] * 0.0625);
+            this.pz = (float) (offset[2] * 0.0625);
+            this.rx = (float) Math.toRadians(rotation[0]);
+            this.ry = (float) Math.toRadians(rotation[1]);
+            this.rz = (float) Math.toRadians(rotation[2]);
+        }
+
+        private static double[] getLocatorOffset(LocatorValue locatorValue) {
+            if (locatorValue.locatorClass() == null) {
+                return locatorValue.values();
+            }
+            return locatorValue.locatorClass().offset();
+        }
+
+        private static double[] getLocatorRotation(LocatorValue locatorValue) {
+            if (locatorValue.locatorClass() == null) {
+                return new double[3];
+            }
+            return locatorValue.locatorClass().rotation();
+        }
+    }
 }

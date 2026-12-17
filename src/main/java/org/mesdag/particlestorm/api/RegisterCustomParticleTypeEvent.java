@@ -2,78 +2,73 @@ package org.mesdag.particlestorm.api;
 
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
-import org.mesdag.particlestorm.particle.MolangParticleEngine;
-
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
-import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
-import org.mesdag.particlestorm.PSModClient;
-import org.mesdag.particlestorm.data.DefinedParticleEffect;
+import org.jetbrains.annotations.Contract;
 import org.mesdag.particlestorm.particle.ExtendMutableSpriteSet;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 import org.mesdag.particlestorm.particle.ParticlePreset;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 public class RegisterCustomParticleTypeEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class, listeners -> event -> {
-        for (Callback listener : listeners) {
-            listener.onRegister(event);
+    public static final Event<Consumer<RegisterCustomParticleTypeEvent>> EVENT = EventFactory.createArrayBacked(Consumer.class, listeners -> event -> {
+        for (Consumer<RegisterCustomParticleTypeEvent> listener : listeners) {
+            listener.accept(event);
         }
     });
+    private static Map<ParticleType<?>, Provider<?>> map;
+    private static ExtendMutableSpriteSet sprites;
+    private final Map<ResourceLocation, ParticleEngine.MutableSpriteSet> spriteSets;
 
-    @FunctionalInterface
-    public interface Callback {
-        void onRegister(RegisterCustomParticleTypeEvent event);
+    public RegisterCustomParticleTypeEvent(Map<ResourceLocation, ParticleEngine.MutableSpriteSet> spriteSets) {
+        this.spriteSets = spriteSets;
     }
 
-    private static final Map<ParticleType<?>, Provider<?>> PROVIDERS = new HashMap<>();
-    private static final ExtendMutableSpriteSet SPRITES = new ExtendMutableSpriteSet();
-
     public void register(ParticleType<?> type, Provider<?> provider) {
-        PROVIDERS.put(type, provider);
+        map.put(type, provider);
     }
 
     public void registerWithSprites(ParticleType<?> type, ProviderWithSprites<?> provider) {
+        spriteSets.put(Objects.requireNonNull(BuiltInRegistries.PARTICLE_TYPE.getKey(type)), sprites);
         register(type, provider);
     }
 
-    public static void registerDefaults() {
-        PROVIDERS.clear();
-        SPRITES.clear();
-        PSModClient.registerCustomParticleType(new RegisterCustomParticleTypeEvent());
-        EVENT.invoker().onRegister(new RegisterCustomParticleTypeEvent());
+    public static void postEvent(Map<ResourceLocation, ParticleEngine.MutableSpriteSet> spriteSets) {
+        map = new HashMap<>();
+        sprites = new ExtendMutableSpriteSet();
+        EVENT.invoker().accept(new RegisterCustomParticleTypeEvent(spriteSets));
     }
 
-    public static void bindSprites(Map<ResourceLocation, DefinedParticleEffect> effects) {
-        SPRITES.clear();
-        TextureAtlas atlas = ((org.mesdag.particlestorm.mixin.ParticleEngineAccessor) Minecraft.getInstance().particleEngine).particlestorm$getTextureAtlas();
-        SPRITES.bindMissing(atlas.getSprite(MissingTextureAtlasSprite.getLocation()));
-        for (DefinedParticleEffect effect : effects.values()) {
-            SPRITES.addSprite(effect.description.parameters().getTexture());
-        }
+    public static Map<ParticleType<?>, Provider<?>> map() {
+        return map == null ? Map.of() : map;
     }
 
-    @SuppressWarnings("unchecked")
+    public static ExtendMutableSpriteSet sprites() {
+        return sprites;
+    }
+
     public static <V extends Particle & IMolangParticleInstance> V createParticle(ParticleEmitter emitter) {
-        Provider<?> provider = PROVIDERS.get(emitter.getPreset().type);
+        Provider<?> provider = map.get(emitter.getPreset().type);
         if (provider == null) {
             throw new NullPointerException("Provider from '" + BuiltInRegistries.PARTICLE_TYPE.getKey(emitter.getPreset().type) + "' is not registered");
         }
 
-        return (V) provider.create(emitter, MolangParticleEngine.INSTANCE.id2Particle().get(emitter.particleId), (ClientLevel) emitter.level, emitter.getX(), emitter.getY(), emitter.getZ(), SPRITES);
+        return (V) provider.create(emitter, emitter.getParticlePreset(), (ClientLevel) emitter.level, emitter.getX(), emitter.getY(), emitter.getZ(), sprites);
     }
 
     @FunctionalInterface
     public interface Provider<V extends Particle & IMolangParticleInstance> {
         V create(ParticleEmitter emitter, ParticlePreset particlePreset, ClientLevel level, double x, double y, double z);
 
+        /// @see Provider#create(ParticleEmitter, ParticlePreset, ClientLevel, double, double, double)
         default V create(ParticleEmitter emitter, ParticlePreset particlePreset, ClientLevel level, double x, double y, double z, ExtendMutableSpriteSet sprites) {
             return create(emitter, particlePreset, level, x, y, z);
         }
@@ -81,6 +76,8 @@ public class RegisterCustomParticleTypeEvent {
 
     @FunctionalInterface
     public interface ProviderWithSprites<V extends Particle & IMolangParticleInstance> extends Provider<V> {
+        /// @see ProviderWithSprites#create(ParticleEmitter, ParticlePreset, ClientLevel, double, double, double, ExtendMutableSpriteSet)
+        @Contract("_, _, _, _, _, _ -> fail")
         @Override
         default V create(ParticleEmitter emitter, ParticlePreset particlePreset, ClientLevel level, double x, double y, double z) {
             throw new UnsupportedOperationException();

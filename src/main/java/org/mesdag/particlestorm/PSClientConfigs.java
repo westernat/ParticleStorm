@@ -11,20 +11,11 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 public final class PSClientConfigs {
-    private static final String DEBUG = "debug";
-    private static final String SHOW_EMITTER_OUTLINE = "showEmitterOutline";
-    private static final String MAX_TRACKERS_PER_ENTITY = "maxTrackersPerEntity";
-    private static final String EMITTER_LIMIT = "emitterLimit";
-    private static final String FPS_THRESHOLD = "fpsThreshold";
-    private static final String ALLOWS_VANILLA_PARTICLE_WHEN_REACH_LIMIT = "allowsVanillaParticleWhenReachLimit";
-    private static final String EMITTER_AUTO_REMOVE_INTERVAL_TICK = "emitterAutoRemoveIntervalTick";
-    private static final String EMITTER_AUTO_REMOVE_MINIMUM_DISTANCE = "minimumEmitterAutoRemoveDistance";
-    private static final String EMITTER_AUTO_REMOVE_ATTENUATION_DISTANCE = "minimumEmitterAutoRemoveAttenuationDistance";
-    private static final String EMITTER_AUTO_REMOVE_ATTENUATION_COEFFICIENT = "minimumEmitterAutoRemoveAttenuationCoefficient";
-
-    public static boolean debug = false;
-    public static boolean showEmitterOutline = true;
     public static int maxTrackersPerEntity = 64;
+    /// 是否给不写深度的半透明粒子（`particles_blend` / `particles_add`）补一遍仅深度 pass。
+    /// 关掉可以省一次 draw，但之后绘制的原版云层会盖在近处粒子上。
+    public static boolean depthPrepass = true;
+
     public static int emitterLimit = 50;
     public static int fpsThreshold = 30;
     public static boolean allowsVanillaParticleWhenReachLimit = false;
@@ -33,21 +24,20 @@ public final class PSClientConfigs {
     public static int emitterAutoRemoveAttenuationDistance = 16;
     public static double emitterAutoRemoveAttenuationCoefficient = 0.25;
 
-    private PSClientConfigs() {
-    }
-
     public static void onLoad() {
         Properties properties = new Properties();
-        properties.setProperty(DEBUG, "false");
-        properties.setProperty(SHOW_EMITTER_OUTLINE, "true");
-        properties.setProperty(MAX_TRACKERS_PER_ENTITY, "64");
-        properties.setProperty(EMITTER_LIMIT, "50");
-        properties.setProperty(FPS_THRESHOLD, "30");
-        properties.setProperty(ALLOWS_VANILLA_PARTICLE_WHEN_REACH_LIMIT, "false");
-        properties.setProperty(EMITTER_AUTO_REMOVE_INTERVAL_TICK, "1");
-        properties.setProperty(EMITTER_AUTO_REMOVE_MINIMUM_DISTANCE, "32");
-        properties.setProperty(EMITTER_AUTO_REMOVE_ATTENUATION_DISTANCE, "16");
-        properties.setProperty(EMITTER_AUTO_REMOVE_ATTENUATION_COEFFICIENT, "0.25");
+
+        properties.setProperty("maxTrackersPerEntity", "64");
+
+        properties.setProperty("depthPrepass", "true");
+
+        properties.setProperty("emitterLimit", "50");
+        properties.setProperty("fpsThreshold", "30");
+        properties.setProperty("allowsVanillaParticleWhenReachLimit", "false");
+        properties.setProperty("emitterAutoRemoveIntervalTick", "1");
+        properties.setProperty("minimumEmitterAutoRemoveDistance", "32");
+        properties.setProperty("minimumEmitterAutoRemoveAttenuationDistance", "16");
+        properties.setProperty("minimumEmitterAutoRemoveAttenuationCoefficient", "0.25");
 
         Path path = FabricLoader.getInstance().getConfigDir().resolve(ParticleStorm.MODID + ".properties");
         if (Files.notExists(path)) {
@@ -60,16 +50,16 @@ public final class PSClientConfigs {
             ParticleStorm.LOGGER.warn("Failed to load ParticleStorm config '{}', using defaults", path, exception);
         }
 
-        debug = Boolean.parseBoolean(properties.getProperty(DEBUG, "false"));
-        showEmitterOutline = Boolean.parseBoolean(properties.getProperty(SHOW_EMITTER_OUTLINE, "true"));
-        allowsVanillaParticleWhenReachLimit = Boolean.parseBoolean(properties.getProperty(ALLOWS_VANILLA_PARTICLE_WHEN_REACH_LIMIT, "false"));
-        maxTrackersPerEntity = parseInt(properties, MAX_TRACKERS_PER_ENTITY, 64, 0, 16384);
-        emitterLimit = parseInt(properties, EMITTER_LIMIT, 50, 20, 1000);
-        fpsThreshold = parseInt(properties, FPS_THRESHOLD, 30, 10, 260);
-        emitterAutoRemoveIntervalTick = parseInt(properties, EMITTER_AUTO_REMOVE_INTERVAL_TICK, 1, 1, 1200);
-        emitterAutoRemoveMinimumDistance = parseInt(properties, EMITTER_AUTO_REMOVE_MINIMUM_DISTANCE, 32, 16, 256);
-        emitterAutoRemoveAttenuationDistance = parseInt(properties, EMITTER_AUTO_REMOVE_ATTENUATION_DISTANCE, 16, 0, 64);
-        emitterAutoRemoveAttenuationCoefficient = parseDouble(properties, EMITTER_AUTO_REMOVE_ATTENUATION_COEFFICIENT, 0.25, 0.0, 1.0);
+        maxTrackersPerEntity = parseInt(properties, "maxTrackersPerEntity", 64, 0, 16384);
+        depthPrepass = Boolean.parseBoolean(properties.getProperty("depthPrepass", "true"));
+        allowsVanillaParticleWhenReachLimit = Boolean.parseBoolean(properties.getProperty("allowsVanillaParticleWhenReachLimit", "false"));
+        emitterLimit = parseInt(properties, "emitterLimit", 50, 20, 1000);
+        fpsThreshold = parseInt(properties, "fpsThreshold", 30, 10, 260);
+        allowsVanillaParticleWhenReachLimit = Boolean.parseBoolean(properties.getProperty("allowsVanillaParticleWhenReachLimit", "false"));
+        emitterAutoRemoveIntervalTick = parseInt(properties, "emitterAutoRemoveIntervalTick", 1, 1, 1200);
+        emitterAutoRemoveMinimumDistance = parseInt(properties, "minimumEmitterAutoRemoveDistance", 32, 16, 256);
+        emitterAutoRemoveAttenuationDistance = parseInt(properties, "minimumEmitterAutoRemoveAttenuationDistance", 16, 0, 64);
+        emitterAutoRemoveAttenuationCoefficient = parseDouble(properties, "minimumEmitterAutoRemoveAttenuationCoefficient", 0.25, 0.0, 1.0);
     }
 
     private static int parseInt(Properties properties, String key, int defaultValue, int min, int max) {
@@ -110,4 +100,91 @@ public final class PSClientConfigs {
             ParticleStorm.LOGGER.warn("Failed to create ParticleStorm config '{}'", path, exception);
         }
     }
+
+//    public static class ParticleConfig {
+//        private boolean enabled = true;
+//        public @Nullable ResourceLocation particle;
+//        private @Nullable List<EmitterAttachHandler.AttachData> associated;
+//        public boolean failed = false;
+//
+//        private final String configPath;
+//        private final @Nullable Runnable onLoadCallback;
+//        private final ForgeConfigSpec.BooleanValue ENABLE;
+//        private final ForgeConfigSpec.ConfigValue<String> PARTICLE;
+//
+//        public ParticleConfig(ForgeConfigSpec.Builder builder, String configPath, String particlePath) {
+//            this(builder, configPath, particlePath, true, null);
+//        }
+//
+//        public ParticleConfig(ForgeConfigSpec.Builder builder, String configPath, String particlePath, @Nullable Runnable onLoadCallback) {
+//            this(builder, configPath, particlePath, true, onLoadCallback);
+//        }
+//
+//        public ParticleConfig(ForgeConfigSpec.Builder builder, String configPath, String particlePath, boolean enabled, @Nullable Runnable onLoadCallback) {
+//            this.configPath = configPath;
+//            this.onLoadCallback = onLoadCallback;
+//            this.ENABLE = builder.define(configPath, enabled);
+//            this.PARTICLE = builder.define(configPath + "Particle", "tdp:" + particlePath);
+//        }
+//
+//        public boolean isEnabled() {
+//            return enabled && !failed;
+//        }
+//
+//        public boolean enable(boolean enable) {
+//            if (enable) {
+//                if (!isEnabled()) {
+//                    ENABLE.set(true);
+//                    return true;
+//                }
+//            } else if (isEnabled()) {
+//                ENABLE.set(false);
+//                return true;
+//            }
+//            return false;
+//        }
+//
+//        public void onLoad() {
+//            this.enabled = ENABLE.get();
+//            this.particle = ResourceLocation.tryParse(PARTICLE.get());
+//            updateAssociated();
+//            if (onLoadCallback != null) {
+//                Minecraft.getInstance().execute(onLoadCallback);
+//            }
+//        }
+//
+//        public void initAssociated(List<EmitterAttachHandler.AttachData> associated) {
+//            this.associated = associated;
+//            updateAssociated();
+//        }
+//
+//        private void updateAssociated() {
+//            if (associated == null) return;
+//            boolean disabled = !enabled;
+//            for (EmitterAttachHandler.AttachData data : associated) {
+//                data.disabled = disabled;
+//            }
+//            if (particle == null) return;
+//            Minecraft.getInstance().execute(() -> {
+//                for (ObjectBooleanPair<WithBlockParticleEmitter> pair : EmitterAttachHandler.attachedToBlockEmitters.values()) {
+//                    WithBlockParticleEmitter emitter = pair.left();
+//                    if (particle.equals(emitter.particleId)) {
+//                        emitter.remove();
+//                    }
+//                }
+//            });
+//        }
+//
+//        public void markFailed() {
+//            this.failed = true;
+//            ParticleStorm.LOGGER.warn("Error get {} particle", configPath);
+//        }
+//
+//        @Override
+//        public String toString() {
+//            return "ParticleConfig{" +
+//                    "configPath='" + configPath + '\'' +
+//                    '}';
+//        }
+//    }
 }

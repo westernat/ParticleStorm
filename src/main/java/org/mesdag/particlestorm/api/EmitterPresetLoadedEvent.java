@@ -5,26 +5,23 @@ import net.fabricmc.fabric.api.event.EventFactory;
 import org.jetbrains.annotations.ApiStatus;
 import org.mesdag.particlestorm.particle.EmitterPreset;
 
+import java.util.function.Consumer;
+
 public class EmitterPresetLoadedEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class, listeners -> event -> {
-        for (Callback listener : listeners) {
-            listener.onEmitterPresetLoaded(event);
+    public static final Event<Consumer<EmitterPresetLoadedEvent>> EVENT = EventFactory.createArrayBacked(Consumer.class, listeners -> event -> {
+        for (Consumer<EmitterPresetLoadedEvent> listener : listeners) {
+            listener.accept(event);
         }
     });
 
+    @ApiStatus.Internal
     private final EmitterPreset preset;
 
-    @ApiStatus.Internal
     public EmitterPresetLoadedEvent(EmitterPreset preset) {
         this.preset = preset;
     }
 
     public EmitterPreset getPreset() {
         return preset;
-    }
-
-    @FunctionalInterface
-    public interface Callback {
-        void onEmitterPresetLoaded(EmitterPresetLoadedEvent event);
     }
 }

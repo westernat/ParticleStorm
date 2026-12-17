@@ -2,22 +2,21 @@ package org.mesdag.particlestorm.api;
 
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
+import org.jetbrains.annotations.ApiStatus;
 import org.mesdag.particlestorm.data.molang.VariableTable;
 
+import java.util.function.Consumer;
+
 public class AddDefaultVariableEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class, listeners -> event -> {
-        for (Callback listener : listeners) {
-            listener.onAddDefaultVariables(event);
+    public static final Event<Consumer<AddDefaultVariableEvent>> EVENT = EventFactory.createArrayBacked(Consumer.class, listeners -> event -> {
+        for (Consumer<AddDefaultVariableEvent> listener : listeners) {
+            listener.accept(event);
         }
     });
 
-    @FunctionalInterface
-    public interface Callback {
-        void onAddDefaultVariables(AddDefaultVariableEvent event);
-    }
-
     private final VariableTable table;
 
+    @ApiStatus.Internal
     public AddDefaultVariableEvent(VariableTable vt) {
         this.table = vt;
     }

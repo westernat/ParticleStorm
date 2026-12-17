@@ -1,97 +1,89 @@
 package org.mesdag.particlestorm.particle;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.TextureSheetParticle;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.particles.ParticleGroup;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.mesdag.particlestorm.PSDiagnostics;
 import org.mesdag.particlestorm.api.IEventNode;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
 import org.mesdag.particlestorm.data.component.ParticleMotionCollision;
-import org.mesdag.particlestorm.data.event.EventResolver;
 import org.mesdag.particlestorm.data.molang.VariableTable;
-import org.mesdag.particlestorm.mixed.ITextureAtlasSprite;
+import org.mesdag.particlestorm.mixed.IPSTextureAtlasSprite;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
 public class MolangParticleInstance extends TextureSheetParticle implements IMolangParticleInstance {
-    public static final int FULL_LIGHT = 0xF000F0;
-    private static final float MIN_RENDER_SIZE = 1.0E-4F;
-
     protected final ParticlePreset preset;
     protected ParticleVariableTable vars;
-    protected final float originX;
-    protected final float originY;
+    protected final float invOx;
+    protected final float invOy;
 
     protected Vector3f acceleration = new Vector3f();
     protected Vector3f facingDirection = new Vector3f();
     protected Vector3f initialSpeed = new Vector3f();
-    protected final Vector3f renderPosition = new Vector3f();
-    protected float xRot = 0.0F;
-    protected float yRot = 0.0F;
-    protected float xRotO = 0.0F;
-    protected float yRotO = 0.0F;
-    protected float rolld = 0.0F;
-    protected boolean hasCollision = false;
-    protected float collisionDrag = 0.0F;
-    protected float coefficientOfRestitution = 0.0F;
-    protected float collisionRadius = 0.0F;
-    protected boolean expireOnContact = false;
+    protected float xRot;
+    protected float yRot;
+    protected float xRotO;
+    protected float yRotO;
+    protected float rolld;
+    protected boolean hasCollision;
+    protected float collisionDrag;
+    protected float coefficientOfRestitution;
+    protected boolean expireOnContact;
 
-    protected final double particleRandom1;
-    protected final double particleRandom2;
-    protected final double particleRandom3;
-    protected final double particleRandom4;
-    protected List<IParticleComponent> components = List.of();
+    protected final float particleRandom1;
+    protected final float particleRandom2;
+    protected final float particleRandom3;
+    protected final float particleRandom4;
+    protected List<IParticleComponent> components;
     protected ParticleEmitter emitter;
 
     protected final float scaleU;
     protected final float scaleV;
     protected float[] billboardSize = new float[2];
+    /// 碰撞半径，见 [#getCollisionRadius()]。
+    /// 以前借用 [net.minecraft.client.particle.SingleQuadParticle#quadSize]，现在专门表示渲染缩放。
+    protected float collisionRadius;
     protected float[] uvSize;
     protected float[] uvStep;
     protected int maxFrame = 1;
-    protected int currentFrame = 0;
+    protected int currentFrame;
     protected float[] UV;
 
     protected boolean insideKillPlane;
-    protected ParticleGroup particleGroup;
-    protected int lastTimeline = 0;
+    protected Optional<ParticleGroup> particleGroup = Optional.empty();
+    protected int lastTimeline;
 
-    public MolangParticleInstance(ParticlePreset preset, ClientLevel level, double x, double y, double z, RandomSource random) {
+    public MolangParticleInstance(ParticlePreset preset, ClientLevel level, double x, double y, double z, ExtendMutableSpriteSet sprites) {
         super(level, x, y, z);
-        setSprite(preset.effect.description.parameters().getTexture());
         this.friction = 1.0F;
+        this.quadSize = 1.0F; /// 渲染缩放，见 [#getRenderScale]
         this.preset = preset;
-        this.originX = ((ITextureAtlasSprite) sprite).particlestorm$getOriginX();
-        this.originY = ((ITextureAtlasSprite) sprite).particlestorm$getOriginY();
+        setSprite(sprites.get(preset.effect.description.parameters().texture()));
+        this.invOx = ((IPSTextureAtlasSprite) sprite).particlestorm$getInvOx();
+        this.invOy = ((IPSTextureAtlasSprite) sprite).particlestorm$getInvOy();
         this.scaleU = sprite.contents().width() * preset.invTextureWidth;
         this.scaleV = sprite.contents().height() * preset.invTextureHeight;
 
-        this.particleRandom1 = random.nextDouble();
-        this.particleRandom2 = random.nextDouble();
-        this.particleRandom3 = random.nextDouble();
-        this.particleRandom4 = random.nextDouble();
+        RandomSource random = level.getRandom();
+        this.particleRandom1 = random.nextFloat();
+        this.particleRandom2 = random.nextFloat();
+        this.particleRandom3 = random.nextFloat();
+        this.particleRandom4 = random.nextFloat();
     }
 
     @Override
@@ -103,6 +95,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     public void setEmitter(ParticleEmitter emitter) {
         this.emitter = emitter;
         this.vars = new ParticleVariableTable(preset.vars, emitter.vars);
+        this.quadSize = getRenderScale();
     }
 
     @Override
@@ -131,18 +124,27 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     }
 
     @Override
-    public void setXRot(float x) {
+    public void setXRot(float x, boolean o) {
         this.xRot = x;
+        if (o) {
+            this.xRotO = x;
+        }
     }
 
     @Override
-    public void setYRot(float y) {
+    public void setYRot(float y, boolean o) {
         this.yRot = y;
+        if (o) {
+            this.yRotO = y;
+        }
     }
 
     @Override
-    public void setZRot(float z) {
+    public void setZRot(float z, boolean o) {
         this.roll = z;
+        if (o) {
+            this.oRoll = z;
+        }
     }
 
     @Override
@@ -222,7 +224,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
 
     @Override
     public void setMaxFrame(int frame) {
-        this.maxFrame = Math.max(frame, 1);
+        this.maxFrame = frame;
     }
 
     @Override
@@ -252,7 +254,7 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
 
     @Override
     public void setParticleGroup(ParticleGroup group) {
-        this.particleGroup = group;
+        this.particleGroup = Optional.of(group);
     }
 
     @Override
@@ -296,10 +298,13 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     }
 
     @Override
-    public void setPosO(double x, double y, double z) {
-        this.xo = x;
-        this.yo = y;
-        this.zo = z;
+    public void setPos(double x, double y, double z, boolean o) {
+        setPos(x, y, z);
+        if (o) {
+            this.xo = x;
+            this.yo = y;
+            this.zo = z;
+        }
     }
 
     @Override
@@ -311,10 +316,10 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     @Override
     public void setUV(float u, float v, float w, float h) {
         if (UV == null) this.UV = new float[4];
-        this.UV[0] = u / originX;
-        this.UV[1] = v / originY;
-        this.UV[2] = (u + w) / originX;
-        this.UV[3] = (v + h) / originY;
+        this.UV[0] = u * invOx;
+        this.UV[1] = v * invOy;
+        this.UV[2] = (u + w) * invOx;
+        this.UV[3] = (v + h) * invOy;
     }
 
     @Override
@@ -343,37 +348,28 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
     }
 
     @Override
-    public double getRandom1() {
+    public float getRandom1() {
         return particleRandom1;
     }
 
     @Override
-    public double getRandom2() {
+    public float getRandom2() {
         return particleRandom2;
     }
 
     @Override
-    public double getRandom3() {
+    public float getRandom3() {
         return particleRandom3;
     }
 
     @Override
-    public double getRandom4() {
+    public float getRandom4() {
         return particleRandom4;
     }
 
     @Override
     public ParticleEmitter getEmitter() {
         return emitter;
-    }
-
-    @Override
-    public Vector3f getWorldPosition(Vector3f dest, float partialTick) {
-        dest.set((float) x, (float) y, (float) z);
-        if (emitter != null && emitter.isLocalSpace()) {
-            emitter.local2World(dest, partialTick);
-        }
-        return dest;
     }
 
     @Override
@@ -406,120 +402,117 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
         for (IParticleComponent component : components) {
             component.update(this);
         }
-        PSDiagnostics.infoFirstN("particle-tick:" + (emitter == null ? "none" : emitter.id + ":" + emitter.particleId), 8, "particle tick runtimeId={} state={}",
-                emitter == null ? -1 : emitter.id,
-                diagnosticSummary()
-        );
+        // 本地空间可能被实体/骨骼缩放，粒子大小要跟着缩放
+        this.quadSize = getRenderScale();
     }
 
+    protected static final Quaternionf worldRot = new Quaternionf();
+    protected static final Vector3f pos = new Vector3f();
+
+    // 在render前调用
     @Override
-    public float getQuadSize(float partialTicks) {
-        float width = getBillboardWidth(partialTicks);
-        float height = getBillboardHeight(partialTicks);
-        float size = Math.max(width, height);
-        return size > MIN_RENDER_SIZE ? size : super.getQuadSize(partialTicks);
-    }
-
-    @Override
-    public void render(@NotNull VertexConsumer vertices, @NotNull Camera camera, float partialTicks) {
-        Quaternionf quaternionf = new Quaternionf();
-        getFacingCameraMode().setRotation(this, quaternionf, camera, partialTicks);
-        if (xRot != 0.0F) quaternionf.rotateX(Mth.lerp(partialTicks, xRotO, xRot));
-        if (yRot != 0.0F) quaternionf.rotateY(Mth.lerp(partialTicks, yRotO, yRot));
-        if (roll != 0.0F) quaternionf.rotateZ(Mth.lerp(partialTicks, oRoll, roll));
-
-        if (emitter != null && emitter.isLocalSpace() && emitter.getPreset().localRotation) {
-            quaternionf.premul(emitter.getLocalSpace().getNormalizedRotation(new Quaternionf()));
-        }
-
-        if (emitter != null && emitter.isLocalSpace()) {
-            Vec3 camPos = camera.getPosition();
-            renderPosition.set(
-                    (float) Mth.lerp((double) partialTicks, xo, x),
-                    (float) Mth.lerp((double) partialTicks, yo, y),
-                    (float) Mth.lerp((double) partialTicks, zo, z)
-            );
-            emitter.local2World(renderPosition, partialTicks);
-            renderPosition.sub((float) camPos.x, (float) camPos.y, (float) camPos.z);
-            renderRotatedQuad(vertices, quaternionf, renderPosition.x, renderPosition.y, renderPosition.z, partialTicks);
-            return;
-        }
+    public boolean isVisible(Camera camera, Frustum frustum, float partialTick) {
         Vec3 camPos = camera.getPosition();
-        renderPosition.set(
-                (float) (Mth.lerp(partialTicks, xo, x) - camPos.x),
-                (float) (Mth.lerp(partialTicks, yo, y) - camPos.y) + MIN_RENDER_SIZE,
-                (float) (Mth.lerp(partialTicks, zo, z) - camPos.z)
-        );
-        renderRotatedQuad(vertices, quaternionf, renderPosition.x, renderPosition.y, renderPosition.z, partialTicks);
-    }
-
-    public boolean particlestorm$isVisible(Frustum frustum, float partialTick) {
-        if (emitter != null && emitter.isLocalSpace()) {
-            renderPosition.set(
-                    (float) Mth.lerp((double) partialTick, xo, x),
-                    (float) Mth.lerp((double) partialTick, yo, y),
-                    (float) Mth.lerp((double) partialTick, zo, z)
+        if (emitter.isLocalSpace()) {
+            emitter.local2World(pos.set(
+                    (float) Mth.lerp(partialTick, xo, x),
+                    (float) Mth.lerp(partialTick, yo, y),
+                    (float) Mth.lerp(partialTick, zo, z)
+            ), partialTick);
+            float size = Math.max(billboardSize[0], billboardSize[1]) * quadSize;
+            boolean inFrustum = frustum.cubeInFrustum(
+                    pos.x - size,
+                    pos.y - size,
+                    pos.z - size,
+                    pos.x + size,
+                    pos.y + size,
+                    pos.z + size
             );
-            emitter.local2World(renderPosition, partialTick);
-            float size = Math.max(getBillboardWidth(partialTick), getBillboardHeight(partialTick));
-            return frustum.isVisible(new AABB(
-                    renderPosition.x - size,
-                    renderPosition.y - size,
-                    renderPosition.z - size,
-                    renderPosition.x + size,
-                    renderPosition.y + size,
-                    renderPosition.z + size
-            ));
+            pos.sub((float) camPos.x, (float) camPos.y, (float) camPos.z);
+            return inFrustum;
         }
-        return frustum.isVisible(getBoundingBox().inflate(getQuadSize(partialTick)));
+        pos.set(
+                (float) (Mth.lerp(partialTick, xo, x) - camPos.x),
+                (float) (Mth.lerp(partialTick, yo, y) - camPos.y) + 1.0e-4f, // add an epsilon to fix the z-flash
+                (float) (Mth.lerp(partialTick, zo, z) - camPos.z)
+        );
+        return IMolangParticleInstance.super.isVisible(camera, frustum, partialTick);
     }
 
-    protected void renderRotatedQuad(VertexConsumer vertices, Quaternionf orientation, float x, float y, float z, float partialTick) {
-        float width = getBillboardWidth(partialTick);
-        float height = getBillboardHeight(partialTick);
-        if (width <= MIN_RENDER_SIZE || height <= MIN_RENDER_SIZE) {
-            width = height = Math.max(width, height);
-            if (width <= MIN_RENDER_SIZE) width = height = super.getQuadSize(partialTick);
+    // 在isVisible后调用
+    @Override
+    public void render(VertexConsumer buffer, Camera camera, float partialTicks) {
+        getFacingCameraMode().setRotation(this, worldRot, camera, partialTicks);
+        if (xRot != 0.0F) worldRot.rotateX(Mth.lerp(partialTicks, xRotO, xRot));
+        if (yRot != 0.0F) worldRot.rotateY(Mth.lerp(partialTicks, yRotO, yRot));
+        if (roll != 0.0F) worldRot.rotateZ(Mth.lerp(partialTicks, oRoll, roll));
+        // 朝向是在粒子自己的空间里算出来的（见 FaceCameraMode），这里绕粒子中心把它变换到世界空间，
+        // 与 isVisible 里绕本地中心做的位置变换配套
+        Quaternionf localSpaceRotation = getLocalSpaceRotation();
+        if (localSpaceRotation != null) {
+            worldRot.premul(localSpaceRotation);
         }
-        int light = getLightColor(partialTick);
-        emitVertex(vertices, orientation, x, y, z, width, -height, getU0(), getV1(), light);
-        emitVertex(vertices, orientation, x, y, z, width, height, getU0(), getV0(), light);
-        emitVertex(vertices, orientation, x, y, z, -width, height, getU1(), getV0(), light);
-        emitVertex(vertices, orientation, x, y, z, -width, -height, getU1(), getV1(), light);
-        emitVertex(vertices, orientation, x, y, z, -width, -height, getU1(), getV1(), light);
-        emitVertex(vertices, orientation, x, y, z, -width, height, getU1(), getV0(), light);
-        emitVertex(vertices, orientation, x, y, z, width, height, getU0(), getV0(), light);
-        emitVertex(vertices, orientation, x, y, z, width, -height, getU0(), getV1(), light);
+        renderRotatedQuad(buffer, pos.x, pos.y, pos.z, partialTicks);
     }
 
-    private void emitVertex(VertexConsumer vertices, Quaternionf orientation, float x, float y, float z, float horizontal, float vertical, float u, float v, int light) {
-        Vector3f point = new Vector3f(horizontal, vertical, 0.0F).rotate(orientation).add(x, y, z);
-        vertices.vertex(point.x, point.y, point.z).uv(u, v).color(rCol, gCol, bCol, alpha).uv2(light).endVertex();
+    /// 粒子的世界坐标。本地空间粒子的 [MolangParticleInstance#getX] 等是发射器本地坐标，
+    /// 世界坐标 = 本地空间旋转/缩放 * 本地坐标 + 发射器坐标，所以需要先做一次坐标变换。
+    @Override
+    public Vector3f getWorldPosition(Vector3f dest, float partialTick) {
+        dest.set((float) x, (float) y, (float) z);
+        if (emitter.isLocalSpace()) {
+            emitter.local2World(dest, partialTick);
+        }
+        return dest;
     }
 
-    private float getBillboardWidth(float partialTick) {
-        return billboardSize == null || billboardSize.length < 2 ? super.getQuadSize(partialTick) : Math.abs(billboardSize[0]);
+    protected void renderRotatedQuad(VertexConsumer buffer, float x, float y, float z, float partialTicks) {
+        float u0 = getU0();
+        float u1 = getU1();
+        float v0 = getV0();
+        float v1 = getV1();
+        int color = getLightColor(partialTicks);
+        renderVertex(buffer, x, y, z, 1.0F, -1.0F, u1, v1, color);
+        renderVertex(buffer, x, y, z, 1.0F, 1.0F, u1, v0, color);
+        renderVertex(buffer, x, y, z, -1.0F, 1.0F, u0, v0, color);
+        renderVertex(buffer, x, y, z, -1.0F, -1.0F, u0, v1, color);
     }
 
-    private float getBillboardHeight(float partialTick) {
-        return billboardSize == null || billboardSize.length < 2 ? super.getQuadSize(partialTick) : Math.abs(billboardSize[1]);
+    protected void renderVertex(
+            VertexConsumer buffer,
+            float x,
+            float y,
+            float z,
+            float xOffset,
+            float yOffset,
+            float u,
+            float v,
+            int packedLight
+    ) {
+        // 渲染大小的缩放（quadSize 由 tick/setEmitter 从本地空间同步），与 isVisible 里的视锥剔除尺寸保持一致
+        pos.set(xOffset * billboardSize[0] * quadSize, yOffset * billboardSize[1] * quadSize, 0.0F).rotate(worldRot).add(x, y, z);
+        buffer.vertex(pos.x(), pos.y(), pos.z()).uv(u, v).color(rCol, gCol, bCol, alpha).uv2(packedLight).endVertex();
     }
 
     @Override
     public void move(double x, double y, double z) {
-        if (stoppedByCollision) return;
+        if (stoppedByCollision) {
+            collisionEvent();
+            return;
+        }
+
         double d0 = x;
         double d1 = y;
         double d2 = z;
-        if (hasPhysics && hasCollision && (x != 0.0 || y != 0.0 || z != 0.0) && x * x + y * y + z * z < MAXIMUM_COLLISION_VELOCITY_SQUARED) {
+        if (hasPhysics && hasCollision && (x != 0.0 || y != 0.0 || z != 0.0) && Mth.lengthSquared(x, y, z) < MAXIMUM_COLLISION_VELOCITY_SQUARED) {
             AABB aabb = getBoundingBox();
-            if (emitter != null && emitter.isLocalSpace()) {
-                emitter.local2World(renderPosition.set((float) aabb.minX, (float) aabb.minY, (float) aabb.minZ), 1.0F);
-                float minX = renderPosition.x;
-                float minY = renderPosition.y;
-                float minZ = renderPosition.z;
-                emitter.local2World(renderPosition.set((float) aabb.maxX, (float) aabb.maxY, (float) aabb.maxZ), 1.0F);
-                aabb = new AABB(minX, minY, minZ, renderPosition.x, renderPosition.y, renderPosition.z);
+            if (emitter.isLocalSpace()) {
+                emitter.local2World(pos.set(aabb.minX, aabb.minY, aabb.minZ), 1);
+                float mx = pos.x;
+                float my = pos.y;
+                float mz = pos.z;
+                emitter.local2World(pos.set(aabb.maxX, aabb.maxY, aabb.maxZ), 1);
+                aabb = new AABB(mx, my, mz, pos.x, pos.y, pos.z);
             }
             Vec3 vec3 = Entity.collideBoundingBox(null, new Vec3(x, y, z), aabb, level, List.of());
             if (x != vec3.x) {
@@ -546,19 +539,9 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
 
         if (hasPhysics && hasCollision) {
             this.onGround = d1 != y && d1 < 0.0;
-            boolean collided = d0 != x || d2 != z;
 
-            if (onGround || collided) {
-                if (!preset.collisionEvents.isEmpty()) {
-                    for (ParticleMotionCollision.Event event : preset.collisionEvents) {
-                        float tickSpeed = event.minSpeed() * getInvTickRate();
-                        if (tickSpeed * tickSpeed < xd * xd + yd * yd + zd * zd) {
-                            for (IEventNode node : EventResolver.resolve(preset.effect.events, event.event()).values()) {
-                                node.execute(this);
-                            }
-                        }
-                    }
-                }
+            if (onGround || (d0 != x || d2 != z)) {
+                collisionEvent();
                 if (expireOnContact) {
                     remove();
                 }
@@ -566,92 +549,48 @@ public class MolangParticleInstance extends TextureSheetParticle implements IMol
         }
     }
 
+    protected void collisionEvent() {
+        if (preset.collisionEvents.isEmpty()) return;
+        for (ParticleMotionCollision.Event event : preset.collisionEvents) {
+            float tickSpeed = event.minSpeed() * getInvTickRate();
+            if (tickSpeed * tickSpeed < Mth.lengthSquared(xd, yd, zd)) {
+                for (IEventNode node : preset.effect.events.get(event.event()).values()) {
+                    node.execute(this);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void setParticleSpeed(double xd, double yd, double zd) {
+        if (stoppedByCollision) return;
+        super.setParticleSpeed(xd, yd, zd);
+    }
+
     @Override
     public void remove() {
-        if (!removed) {
-            if (preset.lifeTimeEvents != null) {
-                preset.lifeTimeEvents.onExpiration(this);
-            }
+        if (preset.lifeTimeEvents != null) {
+            preset.lifeTimeEvents.onExpiration(this);
         }
         super.remove();
     }
 
     @Override
-    public @NotNull ParticleRenderType getRenderType() {
+    public ParticleRenderType getRenderType() {
         return preset.renderType;
     }
 
-    public @NotNull FaceCameraMode getFacingCameraMode() {
+    public FaceCameraMode getFacingCameraMode() {
         return preset.facingCameraMode;
     }
 
     @Override
     protected int getLightColor(float partialTick) {
-        return preset.environmentLighting ? super.getLightColor(partialTick) : FULL_LIGHT;
+        return preset.environmentLighting ? super.getLightColor(partialTick) : 0xF000F0;
     }
 
     @Override
-    public @NotNull Optional<ParticleGroup> getParticleGroup() {
-        return Optional.empty();
-    }
-
-    @Override
-    public ResourceLocation getIdentity() {
-        return preset.effect.description.identifier();
-    }
-
-    @Override
-    public Vec3 getPosition() {
-        return new Vec3(x, y, z);
-    }
-
-    public String diagnosticSummary() {
-        return "identity=" + getIdentity() +
-                ",pos=(" + x + "," + y + "," + z + ")" +
-                ",speed=(" + xd + "," + yd + "," + zd + ")" +
-                ",age=" + age +
-                ",lifetime=" + getLifetime() +
-                ",quadSize=" + getQuadSize(0.0F) +
-                ",billboardSize=" + Arrays.toString(billboardSize) +
-                ",color=(" + rCol + "," + gCol + "," + bCol + "," + alpha + ")" +
-                ",spriteSize=" + sprite.contents().width() + "x" + sprite.contents().height() +
-                ",atlasSize=" + originX + "x" + originY +
-                ",scale=(" + scaleU + "," + scaleV + ")" +
-                ",uv=" + Arrays.toString(UV) +
-                ",uvSize=" + Arrays.toString(uvSize) +
-                ",uvStep=" + Arrays.toString(uvStep) +
-                ",frame=" + currentFrame + "/" + maxFrame +
-                ",layer=" + getRenderType() +
-                ",group=" + getRenderType() +
-                ",motionDynamic=" + preset.motionDynamic +
-                ",components=" + components.stream().map(component -> component.getClass().getSimpleName()).toList() +
-                ",flags=" + diagnosticFlags();
-    }
-
-    private String diagnosticFlags() {
-        StringBuilder builder = new StringBuilder();
-        appendDiagnosticFlag(builder, getLifetime() <= 0, "lifetime<=0");
-        appendDiagnosticFlag(builder, billboardSize == null || billboardSize.length < 2 || billboardSize[0] <= 0.0F || billboardSize[1] <= 0.0F, "size<=0");
-        appendDiagnosticFlag(builder, alpha <= 0.0F, "alpha<=0");
-        appendDiagnosticFlag(builder, preset.renderType == null, "no_render_type");
-        appendDiagnosticFlag(builder, sprite.contents().width() <= 0 || sprite.contents().height() <= 0, "sprite_empty");
-        return builder.isEmpty() ? "none" : builder.toString();
-    }
-
-    private static void appendDiagnosticFlag(StringBuilder builder, boolean condition, String name) {
-        if (!condition) {
-            return;
-        }
-        if (!builder.isEmpty()) {
-            builder.append('|');
-        }
-        builder.append(name);
-    }
-
-    public static class Provider implements ParticleProvider<MolangParticleOption> {
-        @Override
-        public @Nullable Particle createParticle(@NotNull MolangParticleOption option, @NotNull ClientLevel level, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
-            return new MolangParticleInstance(option.getPreset(), level, x, y, z, level.random);
-        }
+    public Optional<ParticleGroup> getParticleGroup() {
+        return particleGroup;
     }
 }

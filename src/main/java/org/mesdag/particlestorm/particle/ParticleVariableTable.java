@@ -13,19 +13,15 @@ public class ParticleVariableTable extends VariableTable {
     }
 
     @Override
-    public double getValue(String name, MolangInstance instance) {
+    public float getValue(String name, MolangInstance instance) {
         Variable variable = table.get(name);
         if (variable == null) {
-            variable = parent.table.get(name);
+            variable = parent.table.get(name); // 预设表没有父级
             if (variable == null) {
                 return emitter.getValue(name, instance);
             }
-        }
-        if (!beginResolve(name)) return emitter.getLocalValue(name, instance);
-        try {
             return variable.get(instance);
-        } finally {
-            endResolve(name);
         }
+        return variable.get(instance);
     }
 }

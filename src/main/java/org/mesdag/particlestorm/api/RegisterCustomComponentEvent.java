@@ -1,24 +1,22 @@
 package org.mesdag.particlestorm.api;
 
+import com.mojang.serialization.Codec;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
-import com.mojang.serialization.Codec;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.ApiStatus;
+
+import java.util.function.Consumer;
 
 public class RegisterCustomComponentEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class, listeners -> event -> {
-        for (Callback listener : listeners) {
-            listener.onRegister(event);
+    public static final Event<Consumer<RegisterCustomComponentEvent>> EVENT = EventFactory.createArrayBacked(Consumer.class, listeners -> event -> {
+        for (Consumer<RegisterCustomComponentEvent> listener : listeners) {
+            listener.accept(event);
         }
     });
 
-    @FunctionalInterface
-    public interface Callback {
-        void onRegister(RegisterCustomComponentEvent event);
-    }
-
-    public RegisterCustomComponentEvent() {
-    }
+    @ApiStatus.Internal
+    public RegisterCustomComponentEvent() {}
 
     public void register(ResourceLocation id, Codec<? extends IComponent> codec) {
         IComponent.register(id, codec);

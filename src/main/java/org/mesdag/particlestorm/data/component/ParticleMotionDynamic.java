@@ -1,5 +1,6 @@
 package org.mesdag.particlestorm.data.component;
 
+
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.ResourceLocation;
@@ -7,6 +8,7 @@ import net.minecraft.util.Mth;
 import org.joml.Vector3f;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
+import org.mesdag.particlestorm.data.DFUCompat;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.FloatMolangExp3;
 import org.mesdag.particlestorm.data.molang.MolangExp;
@@ -36,14 +38,18 @@ import java.util.List;
 ///                                Useful to slow a rotation, or to limit the rotation acceleration<p>
 ///                                Think of a disc that speeds up (acceleration) but reaches a terminal speed (drag)<p>
 ///                                Another use is if you have a particle growing in size, having the rotation slow down due to drag can add "weight" to the particle's motion
-public record ParticleMotionDynamic(FloatMolangExp3 linerAcceleration, FloatMolangExp linearDragCoefficient, FloatMolangExp rotationAcceleration,
-                                    FloatMolangExp rotationDragCoefficient) implements IParticleComponent {
+public record ParticleMotionDynamic(
+        FloatMolangExp3 linerAcceleration,
+        FloatMolangExp linearDragCoefficient,
+        FloatMolangExp rotationAcceleration,
+        FloatMolangExp rotationDragCoefficient
+) implements IParticleComponent {
     public static final ResourceLocation ID = new ResourceLocation("particle_motion_dynamic");
     public static final Codec<ParticleMotionDynamic> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            FloatMolangExp3.CODEC.fieldOf("linear_acceleration").orElse(FloatMolangExp3.ZERO).forGetter(ParticleMotionDynamic::linerAcceleration),
-            FloatMolangExp.CODEC.fieldOf("linear_drag_coefficient").orElse(FloatMolangExp.ZERO).forGetter(ParticleMotionDynamic::linearDragCoefficient),
-            FloatMolangExp.CODEC.fieldOf("rotation_acceleration").orElse(FloatMolangExp.ZERO).forGetter(ParticleMotionDynamic::rotationAcceleration),
-            FloatMolangExp.CODEC.fieldOf("rotation_drag_coefficient").orElse(FloatMolangExp.ZERO).forGetter(ParticleMotionDynamic::rotationDragCoefficient)
+            DFUCompat.lenientOptionalFieldOf(FloatMolangExp3.CODEC, "linear_acceleration", () -> FloatMolangExp3.ZERO).forGetter(ParticleMotionDynamic::linerAcceleration),
+            DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "linear_drag_coefficient", () -> FloatMolangExp.ZERO).forGetter(ParticleMotionDynamic::linearDragCoefficient),
+            DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "rotation_acceleration", () -> FloatMolangExp.ZERO).forGetter(ParticleMotionDynamic::rotationAcceleration),
+            DFUCompat.lenientOptionalFieldOf(FloatMolangExp.CODEC, "rotation_drag_coefficient", () -> FloatMolangExp.ZERO).forGetter(ParticleMotionDynamic::rotationDragCoefficient)
     ).apply(instance, ParticleMotionDynamic::new));
 
     @Override

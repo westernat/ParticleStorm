@@ -1,30 +1,26 @@
 package org.mesdag.particlestorm.api;
 
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.EventFactory;
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
-import org.mesdag.particlestorm.PSModClient;
 import org.mesdag.particlestorm.data.event.ParticleEffect;
+import org.mesdag.particlestorm.editor.EditorParticleEmitter;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 import org.mesdag.particlestorm.particle.attach.WithBlockParticleEmitter;
 
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 public class RegisterCustomEmitterTypeEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class, listeners -> event -> {
-        for (Callback listener : listeners) {
-            listener.onRegister(event);
+    public static final Event<Consumer<RegisterCustomEmitterTypeEvent>> EVENT = EventFactory.createArrayBacked(Consumer.class, listeners -> event -> {
+        for (Consumer<RegisterCustomEmitterTypeEvent> listener : listeners) {
+            listener.accept(event);
         }
     });
-
-    @FunctionalInterface
-    public interface Callback {
-        void onRegister(RegisterCustomEmitterTypeEvent event);
-    }
 
     private static final Map<ResourceLocation, BiFunction<Level, CompoundTag, ? extends ParticleEmitter>> fromNbt = new Object2ObjectOpenHashMap<>();
     private static final Map<ResourceLocation, BiFunction<ParticleEmitter, ParticleEffect, ? extends ParticleEmitter>> fromEffect = new Object2ObjectOpenHashMap<>();
@@ -36,8 +32,10 @@ public class RegisterCustomEmitterTypeEvent {
             RegisterCustomEmitterTypeEvent event = new RegisterCustomEmitterTypeEvent();
             event.register(WithBlockParticleEmitter.TYPE, WithBlockParticleEmitter::new, WithBlockParticleEmitter::new);
 //            event.register(PresetVarsParticleEmitter.TYPE, PresetVarsParticleEmitter::new, PresetVarsParticleEmitter::new);
-            PSModClient.registerCustomEmitterType(event);
-            EVENT.invoker().onRegister(event);
+            event.register(EditorParticleEmitter.TYPE, (level, tag) -> {
+                throw new UnsupportedOperationException();
+            }, EditorParticleEmitter::new);
+            EVENT.invoker().accept(event);
         }
     }
 

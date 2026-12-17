@@ -1,5 +1,7 @@
 package org.mesdag.particlestorm.mixin.integration.geckolib;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.sugar.Local;
 import org.mesdag.particlestorm.api.geckolib.GeckoLibHelper;
 import org.mesdag.particlestorm.mixed.IPSAnimationController;
 import org.mesdag.particlestorm.mixed.IPSGeoBone;
@@ -7,15 +9,13 @@ import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.core.animatable.GeoAnimatable;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.keyframe.event.data.ParticleKeyframeData;
-import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.core.animatable.model.CoreGeoBone;
 import software.bernie.geckolib.loading.json.raw.LocatorValue;
 
-import java.util.Collection;
+import java.io.PrintStream;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,58 +28,47 @@ public abstract class AnimationControllerMixin<T extends GeoAnimatable> implemen
     protected T animatable;
     @Shadow
     protected AnimationController.State animationState;
-    @Shadow
-    protected AnimationController.ParticleKeyframeHandler<T> particleKeyframeHandler;
-
-    @Unique
-    private AnimationController.ParticleKeyframeHandler<T> particlestorm$wrappedParticleHandler;
 
     @Unique
     private List<GeoBone> particlestorm$bonesWhichHasLocators;
+    @Unique
+    private int particlestorm$reloadGeneration;
 
-    @Inject(method = "<init>", at = @At("TAIL"))
-    private void particlestorm$registerReloadCallback(CallbackInfo ci) {
-        GeckoLibHelper.addReloadCallback(() -> particlestorm$bonesWhichHasLocators = null);
+    @Unique
+    private void particlestorm$invalidateIfReloaded() {
+        int generation = GeckoLibHelper.getReloadGeneration();
+        if (particlestorm$reloadGeneration != generation) {
+            this.particlestorm$reloadGeneration = generation;
+            this.particlestorm$bonesWhichHasLocators = null;
+        }
     }
 
     @Override
     public List<GeoBone> particlestorm$getBonesWhichHasLocators() {
+        particlestorm$invalidateIfReloaded();
         return Objects.requireNonNullElse(particlestorm$bonesWhichHasLocators, List.of());
     }
 
-    @Override
-    public void particlestorm$setBonesWhichHasLocators(Collection<CoreGeoBone> registeredBones) {
-        if (particlestorm$bonesWhichHasLocators == null) {
-            this.particlestorm$bonesWhichHasLocators = registeredBones.stream().filter(GeoBone.class::isInstance).map(GeoBone.class::cast).filter(bone -> {
-                Map<String, LocatorValue> locators = IPSGeoBone.of(bone).particlestorm$getLocators();
-                return locators != null && !locators.isEmpty();
-            }).toList();
-        }
-    }
-
-    @Inject(method = "process", at = @At("HEAD"))
-    private void particlestorm$ensureParticleHandler(CallbackInfo ci) {
-        particlestorm$wrapParticleHandler();
-    }
-
-    @Inject(method = "setParticleKeyframeHandler", at = @At("TAIL"))
-    private void particlestorm$wrapCustomParticleHandler(AnimationController.ParticleKeyframeHandler<T> handler, CallbackInfoReturnable<AnimationController<T>> cir) {
-        particlestorm$wrapParticleHandler();
-    }
-
-    @Unique
-    private void particlestorm$wrapParticleHandler() {
-        if (particlestorm$wrappedParticleHandler != null && particleKeyframeHandler == particlestorm$wrappedParticleHandler) return;
-        AnimationController.ParticleKeyframeHandler<T> original = particleKeyframeHandler;
-        particlestorm$wrappedParticleHandler = event -> {
-            GeckoLibHelper.processParticleEffect(event.getAnimatable(), event.getController(), event.getKeyframeData());
-            if (original != null) original.handle(event);
-        };
-        particleKeyframeHandler = particlestorm$wrappedParticleHandler;
+    @WrapWithCondition(method = "processCurrentAnimation", at = @At(value = "INVOKE", target = "Ljava/io/PrintStream;println(Ljava/lang/String;)V", ordinal = 1))
+    private boolean processParticleEffect(PrintStream instance, String x, @Local(name = "keyframeData") ParticleKeyframeData keyframeData) {
+        return GeckoLibHelper.processParticleEffect(animatable, (AnimationController<?>) (Object) this, keyframeData);
     }
 
     @Inject(method = "resetEventKeyFrames", at = @At("HEAD"))
     private void removeEmitters(CallbackInfo ci) {
-        GeckoLibHelper.removeEmittersWhenAnimationChange(animationState, animatable.getAnimatableInstanceCache());
+        if (!particlestorm$getBonesWhichHasLocators().isEmpty()) {
+            GeckoLibHelper.removeEmittersWhenAnimationChange(animationState, animatable.getAnimatableInstanceCache());
+        }
+    }
+
+    @Inject(method = "process", at = @At("HEAD"))
+    private void fillLocators(CallbackInfo ci, @Local(argsOnly = true, ordinal = 0) Map<String, GeoBone> bones) {
+        particlestorm$invalidateIfReloaded();
+        if (particlestorm$bonesWhichHasLocators == null) {
+            this.particlestorm$bonesWhichHasLocators = bones.values().stream().filter(bone -> {
+                Map<String, LocatorValue> locators = IPSGeoBone.of(bone).particlestorm$getLocators();
+                return locators != null && !locators.isEmpty();
+            }).toList();
+        }
     }
 }

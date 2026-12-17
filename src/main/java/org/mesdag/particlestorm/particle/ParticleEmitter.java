@@ -1,33 +1,30 @@
 package org.mesdag.particlestorm.particle;
 
-import net.minecraft.core.particles.ParticleGroup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4x3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.mesdag.particlestorm.ParticleStorm;
-import org.mesdag.particlestorm.PSDiagnostics;
 import org.mesdag.particlestorm.api.IEmitterComponent;
 import org.mesdag.particlestorm.api.MolangInstance;
 import org.mesdag.particlestorm.api.ParticleEmitterAttachable;
 import org.mesdag.particlestorm.data.component.EmitterLifetime;
 import org.mesdag.particlestorm.data.component.EmitterRate;
 import org.mesdag.particlestorm.data.event.ParticleEffect;
+import org.mesdag.particlestorm.data.molang.FloatMolangExp;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.data.molang.VariableTable;
 import org.mesdag.particlestorm.data.molang.compiler.MolangParser;
 import org.mesdag.particlestorm.data.molang.compiler.value.Variable;
-import org.mesdag.particlestorm.mixed.IEntity;
-import org.mesdag.particlestorm.mixed.IBlockEntity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,52 +37,47 @@ public class ParticleEmitter implements MolangInstance {
     public ResourceLocation particleId;
     public MolangExp expression;
 
-    public transient Matrix4x3f parentSpace;
-    public transient ParentMode parentMode = ParentMode.WORLD;
-    public transient Vec3 offsetPos = Vec3.ZERO;
-    public transient Vector3f offsetRot = new Vector3f();
-    public transient Vector3f parentPosition;
-    public transient Vector3f parentRotation;
+    private transient Matrix4x3f localSpace;
+    /// [#localSpace] 线性部分的统一缩放，见 [#getLocalSpaceScale()]。
+    private transient float localSpaceScale = 1.0F;
+
     protected transient EmitterPreset preset;
     protected transient VariableTable vars;
     protected transient List<IEmitterComponent> components;
     public transient ParticleEmitter parent;
     public transient @Nullable Runnable afterParentInit;
-    public transient final List<ParticleEmitter> children = new ArrayList<>();
+    protected transient @Nullable List<ParticleEmitter> children;
     public transient Vector3f inheritedParticleSpeed;
     public transient boolean isManual;
 
-    protected double emitterRandom1;
-    protected double emitterRandom2;
-    protected double emitterRandom3;
-    protected double emitterRandom4;
+    protected float emitterRandom1;
+    protected float emitterRandom2;
+    protected float emitterRandom3;
+    protected float emitterRandom4;
     public int id;
 
     public transient float invTickRate;
-    public transient int age = 0;
-    public transient int lifetime = 0;
+    public transient int age;
+    public transient int lifetime;
     public transient boolean active = true;
-    public transient int loopingTime = 0;
-    public transient int activeTime = 0;
-    public transient int fullLoopTime = 0;
-    public transient ParticleGroup particleGroup;
-    public transient int activeParticleCount = 0;
+    public transient int loopingTime;
+    public transient int activeTime;
+    public transient int fullLoopTime;
+    protected transient MutableParticleGroup particleGroup;
     public transient float spawnChance;
-    public transient int spawnRate = 0;
-    public transient boolean spawned = false;
-    public boolean hideOutline;
+    public transient int spawnRate;
+    public transient boolean spawned;
     protected transient ParticleEmitterAttachable attached;
-    public transient int lastTimeline = 0;
-    public transient float moveDist = 0.0F;
-    public transient float moveDistO = 0.0F;
-    public transient int lastTravelDist = 0;
+    public transient int lastTimeline;
+    public transient float moveDist;
+    public transient float moveDistO;
+    public transient int lastTravelDist;
     public transient float[] cachedLooping;
 
     public transient final Level level;
-    public Vec3 pos;
-    public Vec3 posO = Vec3.ZERO;
-    public Vector3f rot = new Vector3f();
-    private transient boolean removed = false;
+    protected Vec3 pos;
+    public Vec3 posO;
+    private transient boolean removed;
 
     public ParticleEmitter(ResourceLocation type, Level level, Vec3 pos, ResourceLocation particleId, MolangExp expression) {
         this.type = type;
@@ -94,7 +86,7 @@ public class ParticleEmitter implements MolangInstance {
         this.posO = pos;
         this.particleId = particleId;
         this.expression = expression;
-        updateRandoms(level.getRandom());
+        updateRandoms(level.random);
         this.invTickRate = 1.0F / 20.0F;
         init();
     }
@@ -108,8 +100,13 @@ public class ParticleEmitter implements MolangInstance {
     }
 
     public ParticleEmitter(Level level, CompoundTag tag) {
-        ResourceLocation type = ResourceLocation.tryParse(tag.getString(TYPE_KEY));
-        this.type = type == null ? TYPE : type;
+        ResourceLocation type;
+        try {
+            type = new ResourceLocation(tag.getString(TYPE_KEY));
+        } catch (Exception e) {
+            type = TYPE;
+        }
+        this.type = type;
         this.level = level;
         deserialize(tag);
         this.invTickRate = 1.0F / 20.0F;
@@ -118,25 +115,20 @@ public class ParticleEmitter implements MolangInstance {
 
     public ParticleEmitter(ParticleEmitter parent, ParticleEffect effect) {
         this.type = parent.type;
-        this.hideOutline = parent.hideOutline;
         this.level = parent.level;
         setPos(parent.pos);
         this.posO = pos;
         this.particleId = effect.effect();
         this.expression = effect.preEffectExpression();
-        updateRandoms(level.getRandom());
+        updateRandoms(level.random);
         this.invTickRate = 1.0F / 20.0F;
         this.afterParentInit = () -> {
             switch (effect.type()) {
                 case EMITTER -> {}
                 case EMITTER_BOUND -> {
                     attach(parent.getAttached());
-                    this.offsetPos = parent.offsetPos;
-                    this.offsetRot = parent.offsetRot;
-                    this.parentPosition = parent.parentPosition;
-                    this.parentRotation = parent.parentRotation;
-                    this.parentMode = parent.parentMode;
-                    this.parentSpace = parent.parentSpace;
+                    this.localSpace = parent.localSpace;
+                    this.localSpaceScale = parent.localSpaceScale;
                 }
                 case PARTICLE -> this.isManual = true;
                 case PARTICLE_WITH_VELOCITY -> {
@@ -149,41 +141,59 @@ public class ParticleEmitter implements MolangInstance {
         };
         addParent(parent);
         createVars();
-        for (String name : effect.sharedVars()) {
-            Variable variable = parent.getVars().getVariable(name);
-            if (variable == null) throw new IllegalArgumentException("Shared vars must defined in parent directly!");
-            vars.table.put(name, variable);
+        for (ParticleEffect.SharedVar shared : effect.sharedVars()) {
+            Variable variable = parent.getVars().getVariable(shared.name());
+            if (variable == null) {
+                // 父发射器没有定义这个共享变量：用声明的默认值补一个，并放进父表，
+                // 这样父子引用的是同一个 Variable；没有默认值就用 0，避免直接崩溃。
+                variable = createSharedVariable(shared);
+                parent.getVars().table.put(shared.name(), variable);
+            }
+            vars.table.put(shared.name(), variable);
         }
         initVars();
         createComponents();
     }
 
-    public void attachEntity(@Nullable Entity entity) {
-        attach(entity == null ? null : IEntity.of(entity));
+    private Variable createSharedVariable(ParticleEffect.SharedVar shared) {
+        String name = shared.name();
+        FloatMolangExp defaultValue = shared.defaultValue();
+        if (defaultValue == null) {
+            ParticleStorm.LOGGER.warn("Shared variable '{}' is not defined in parent; using 0", name);
+            return new Variable(name, 0.0F);
+        }
+        try {
+            defaultValue.compile(new MolangParser(vars));
+            ParticleStorm.LOGGER.warn("Shared variable '{}' is not defined in parent; using default '{}'", name, defaultValue);
+            return new Variable(name, defaultValue::calculate);
+        } catch (RuntimeException e) {
+            ParticleStorm.LOGGER.warn("Invalid default value for shared variable '{}': {}", name, defaultValue, e);
+            return new Variable(name, 0.0F);
+        }
     }
 
-    public void attachBlock(@Nullable BlockEntity blockEntity) {
-        attach(blockEntity == null ? null : IBlockEntity.of(blockEntity));
+    public void attachEntity(@Nullable Entity entity) {
+        attach((ParticleEmitterAttachable) entity);
+    }
+
+    public void attachBlock(@Nullable BlockEntity entity) {
+        attach((ParticleEmitterAttachable) entity);
     }
 
     public void attach(@Nullable ParticleEmitterAttachable attachable) {
-        this.attached = attachable;
         if (attachable == null) {
             this.vars = new VariableTable(vars.table, preset.vars);
+            this.attached = null;
         } else {
             VariableTable parent = attachable.getVariableTable();
             parent.setParent(preset.vars);
             this.vars = new VariableTable(vars.table, parent);
+            this.attached = attachable;
         }
     }
 
     public @Nullable BlockEntity getAttachedBlock() {
-        return attached instanceof BlockEntity blockEntity ? blockEntity : null;
-    }
-
-    @Override
-    public @Nullable ParticleEmitterAttachable getAttached() {
-        return attached;
+        return attached instanceof BlockEntity entity ? entity : null;
     }
 
     protected void init() {
@@ -193,23 +203,22 @@ public class ParticleEmitter implements MolangInstance {
     }
 
     protected void createVars() {
-        ResourceLocation requestedId = particleId;
-        ResourceLocation resolvedId = MolangParticleEngine.INSTANCE.resolveParticleId(particleId);
-        if (resolvedId != null) {
-            this.particleId = resolvedId;
-        }
-        this.preset = MolangParticleEngine.INSTANCE.id2Emitter().get(particleId);
+        this.preset = getEmitterPreset();
         if (preset == null) {
-            throw new IllegalArgumentException("Unknown particle id: '" + particleId + "'!");
+            ParticleStorm.LOGGER.error("Unknown particle id: '{}', using default", particleId);
+            this.preset = MolangParticleEngine.INSTANCE.id2Emitter().get(new ResourceLocation("snowstorm", "loading"));
         }
         this.vars = new VariableTable(preset.vars);
-        PSDiagnostics.infoFirstN("emitter-vars:" + particleId, 32, "emitter vars requested={} resolved={} expression={} presetComponents={} eventKeys={}",
-                requestedId,
-                particleId,
-                expression == null ? "" : expression.getExpStr(),
-                preset.components.stream().map(component -> component.getClass().getSimpleName()).toList(),
-                preset.events.keySet()
-        );
+    }
+
+    /// 粒子预设。默认取引擎的加载数据；编辑器会覆写为内存里的草稿预设。
+    public ParticlePreset getParticlePreset() {
+        return MolangParticleEngine.INSTANCE.id2Particle().get(particleId);
+    }
+
+    /// 发射器预设。默认取引擎的加载数据；编辑器会覆写为内存里的草稿预设。
+    public @Nullable EmitterPreset getEmitterPreset() {
+        return MolangParticleEngine.INSTANCE.id2Emitter().get(particleId);
     }
 
     protected void initVars() {
@@ -224,26 +233,13 @@ public class ParticleEmitter implements MolangInstance {
             e.apply(this);
             return e.requireUpdate();
         }).toList();
-        PSDiagnostics.infoFirstN("emitter-components:" + particleId, 32, "emitter ready runtimeId={} particle={} active={} lifetime={} rateType={} spawnRate={} particleGroup={} localPosition={} localRotation={} localVelocity={} updateComponents={}",
-                id,
-                particleId,
-                active,
-                lifetime,
-                preset.emitterRateType,
-                spawnRate,
-                particleGroup,
-                preset.localPosition,
-                preset.localRotation,
-                preset.localVelocity,
-                components.stream().map(component -> component.getClass().getSimpleName()).toList()
-        );
     }
 
     public synchronized void updateRandoms(RandomSource random) {
-        this.emitterRandom1 = random.nextDouble();
-        this.emitterRandom2 = random.nextDouble();
-        this.emitterRandom3 = random.nextDouble();
-        this.emitterRandom4 = random.nextDouble();
+        this.emitterRandom1 = random.nextFloat();
+        this.emitterRandom2 = random.nextFloat();
+        this.emitterRandom3 = random.nextFloat();
+        this.emitterRandom4 = random.nextFloat();
     }
 
     public void tick() {
@@ -251,43 +247,13 @@ public class ParticleEmitter implements MolangInstance {
         this.moveDistO = moveDist;
         this.posO = pos;
 
-        if (attached instanceof Entity entity) {
-            if (entity.isRemoved()) {
+        if (attached != null) {
+            if (attached.isDiscarded()) {
                 remove();
                 return;
             }
-            Vector3f rotated;
-            if (isLocalSpace()) {
-                rotated = new Vector3f(parentSpace.m30(), parentSpace.m31(), parentSpace.m32());
-            } else {
-                if (parentRotation != null) {
-                    rot.set(parentRotation).add(offsetRot.x, offsetRot.y + getAttachedYRot(entity) * Mth.DEG_TO_RAD, offsetRot.z);
-                }
-                rotated = offsetPos.toVector3f().rotateZ(rot.z).rotateY(rot.y).rotateX(rot.x);
-                if (parentPosition != null) {
-                    rotated.add(parentPosition);
-                }
-            }
-            this.pos = new Vec3(entity.getX() + rotated.x, entity.getY() + rotated.y, entity.getZ() + rotated.z);
-        } else if (attached != null) {
-            ParticleEmitterAttachable attachable = attached;
-            if (attachable.isDiscarded()) {
-                remove();
-                return;
-            }
-            Vector3f rotated;
-            if (isLocalSpace()) {
-                rotated = new Vector3f(parentSpace.m30(), parentSpace.m31(), parentSpace.m32());
-            } else {
-                if (parentRotation != null) {
-                    rot.set(parentRotation).add(offsetRot);
-                }
-                rotated = offsetPos.toVector3f().rotateZ(rot.z).rotateY(rot.y).rotateX(rot.x);
-                if (parentPosition != null) {
-                    rotated.add(parentPosition);
-                }
-            }
-            this.pos = attachable.getPos().add(rotated.x, rotated.y, rotated.z);
+            Vec3 p = attached.getPos();
+            updatePos(p.x, p.y, p.z);
         }
 
         for (IEmitterComponent component : components) {
@@ -313,37 +279,78 @@ public class ParticleEmitter implements MolangInstance {
         }
     }
 
-    private float getAttachedYRot(Entity entity) {
-        return entity instanceof LivingEntity living ? -living.yBodyRot : entity.getYRot();
+    protected void updatePos(double x, double y, double z) {
+        if (isLocalSpace()) {
+            x += localSpace.m30();
+            y += localSpace.m31();
+            z += localSpace.m32();
+        }
+        this.pos = new Vec3(x, y, z);
     }
 
     public void local2World(Vector3f vec, float partialTick) {
         if (isLocalSpace()) {
             if (preset.localRotation) {
-                vec.mulDirection(parentSpace);
+                vec.mulDirection(localSpace);
             }
             if (preset.localPosition) {
                 vec.add(
-                        (float) Mth.lerp((double) partialTick, posO.x, pos.x),
-                        (float) Mth.lerp((double) partialTick, posO.y, pos.y),
-                        (float) Mth.lerp((double) partialTick, posO.z, pos.z)
+                        (float) Mth.lerp(partialTick, posO.x, pos.x),
+                        (float) Mth.lerp(partialTick, posO.y, pos.y),
+                        (float) Mth.lerp(partialTick, posO.z, pos.z)
                 );
             }
         }
     }
 
-    public boolean isLocalSpace() {
-        return parentSpace != null;
-    }
-
-    public @Nullable Quaternionf getLocalSpaceRotation() {
-        return isLocalSpace() && preset != null && preset.localRotation
-                ? parentSpace.getNormalizedRotation(new Quaternionf())
-                : null;
+    public final boolean isLocalSpace() {
+        return localSpace != null;
     }
 
     public final Matrix4x3f getLocalSpace() {
-        return parentSpace;
+        return localSpace;
+    }
+
+    /// 本地空间的统一缩放。
+    ///
+    /// 本地空间粒子挂在被缩放的实体/骨骼上时，[#local2World] 会把本地空间矩阵的缩放作用到粒子上，
+    /// 渲染大小也必须乘上同一个系数，否则会出现「粒子位置被放大、贴图大小不变」。
+    ///
+    /// 非等比缩放取三个轴缩放系数的几何平均值（体积等效的等比缩放）。
+    /// 没有本地空间（或矩阵退化）时返回 1。
+    public final float getLocalSpaceScale() {
+        return preset.localScale ? localSpaceScale : 1;
+    }
+
+    private static final Quaternionf spaceRotation = new Quaternionf();
+    private static final Vector3f localSpaceAxes = new Vector3f();
+
+    private static float computeLocalSpaceScale(@Nullable Matrix4x3f space) {
+        if (space == null) return 1.0F;
+        space.getScale(localSpaceAxes);
+        float product = localSpaceAxes.x * localSpaceAxes.y * localSpaceAxes.z;
+        if (!Float.isFinite(product) || product < 0.0F) return 1.0F;
+        return (float) Math.cbrt(product);
+    }
+
+    /// 本地空间 -> 世界空间的旋转。
+    ///
+    /// 返回 null 表示粒子的朝向本来就定义在世界空间中（不是本地空间，或未启用 [EmitterPreset#localRotation]）。
+    public final @Nullable Quaternionf getLocalSpaceRotation() {
+        if (localSpace != null && preset.localRotation) {
+            // localSpace 的线性部分含实体/骨骼缩放。getNormalizedRotation 只适用于纯旋转矩阵，
+            // 直接把带缩放的矩阵传进去会把缩放混进四元数：缩放不为 1 时提取出的旋转角是错的
+            // （缩放越大、骨骼转角越大误差越大），表现为粒子贴图朝向乱转、边缘穿出方块。
+            // getUnnormalizedRotation 会先按轴归一化，只保留旋转。
+            localSpace.getUnnormalizedRotation(spaceRotation);
+            float lengthSq = spaceRotation.lengthSquared();
+            if (!Float.isFinite(lengthSq) || lengthSq < 1.0E-12F) {
+                // 矩阵退化（例如缩放为 0）：不做旋转，避免 NaN 传到顶点
+                return null;
+            }
+            return spaceRotation.normalize();
+        }
+        return null;
     }
 
     public final void setLocalSpace(@Nullable Matrix4x3f space) {
@@ -351,11 +358,15 @@ public class ParticleEmitter implements MolangInstance {
     }
 
     public final void setLocalSpace(@Nullable Matrix4x3f space, boolean updatePos) {
-        this.parentSpace = space;
-        if (updatePos && space != null) {
-            ParticleEmitterAttachable attachable = getAttached();
-            Vec3 base = attachable != null ? attachable.getPos() : pos;
-            this.pos = base.add(space.m30(), space.m31(), space.m32());
+        this.localSpace = space;
+        this.localSpaceScale = computeLocalSpaceScale(space);
+        if (updatePos) {
+            if (attached == null) {
+                updatePos(getX(), getY(), getZ());
+            } else {
+                Vec3 p = attached.getPos();
+                updatePos(p.x, p.y, p.z);
+            }
         }
     }
 
@@ -363,42 +374,34 @@ public class ParticleEmitter implements MolangInstance {
         this.removed = true;
     }
 
+    @Contract(value = "true -> !null", pure = true)
+    public @Nullable List<ParticleEmitter> getChildren(boolean create) {
+        if (create && children == null) {
+            this.children = new ArrayList<>();
+        }
+        return children;
+    }
+
     public void onRemove() {
-        children.removeIf(child -> {
-            child.parent = null;
-            child.remove();
-            return true;
-        });
+        if (children != null) {
+            children.removeIf(child -> {
+                child.parent = null;
+                child.remove();
+                return true;
+            });
+        }
         if (preset != null && preset.lifetimeEvents != null) {
             preset.lifetimeEvents.onExpiration(this);
         }
     }
 
     public void addParent(ParticleEmitter parent) {
-        parent.children.add(this);
+        parent.getChildren(true).add(this);
         this.parent = parent;
     }
 
     public boolean isRemoved() {
-        ParticleEmitterAttachable attachable = getAttached();
-        return removed || (attachable != null && attachable.isDiscarded());
-    }
-
-    /// Whether this emitter may spawn another particle. Without a particle group it is unlimited; otherwise bounded by the living particle count of this emitter only.
-    public boolean hasSpace() {
-        return particleGroup == null || activeParticleCount < particleGroup.getLimit();
-    }
-
-    /// Must be called once per particle successfully added to the particle engine for this emitter.
-    public void onAdded() {
-        activeParticleCount++;
-    }
-
-    /// Must be called once when a particle owned by this emitter is removed. Clamped to zero to stay safe against redundant removals.
-    public void onRemoved() {
-        if (activeParticleCount > 0) {
-            activeParticleCount--;
-        }
+        return removed || (attached != null && attached.isDiscarded());
     }
 
     public void setPos(Vec3 pos) {
@@ -409,24 +412,14 @@ public class ParticleEmitter implements MolangInstance {
         return preset;
     }
 
-    public void deserialize(CompoundTag compound) {
-        this.hideOutline = compound.getBoolean("hideOutline");
-        this.particleId = new ResourceLocation(compound.getString("particleId"));
-        this.expression = new MolangExp(compound.getString("expression"));
-        this.emitterRandom1 = compound.getDouble("emitterRandom1");
-        this.emitterRandom2 = compound.getDouble("emitterRandom2");
-        this.emitterRandom3 = compound.getDouble("emitterRandom3");
-        this.emitterRandom4 = compound.getDouble("emitterRandom4");
-        this.posO = this.pos = new Vec3(
-                compound.getDouble("posX"),
-                compound.getDouble("posY"),
-                compound.getDouble("posZ")
-        );
-        this.rot.set(
-                compound.getFloat("rotX"),
-                compound.getFloat("rotY"),
-                compound.getFloat("rotZ")
-        );
+    public void deserialize(CompoundTag tag) {
+        this.particleId = new ResourceLocation(tag.getString("particleId"));
+        this.expression = new MolangExp(tag.getString("expression"));
+        this.emitterRandom1 = tag.getFloat("emitterRandom1");
+        this.emitterRandom2 = tag.getFloat("emitterRandom2");
+        this.emitterRandom3 = tag.getFloat("emitterRandom3");
+        this.emitterRandom4 = tag.getFloat("emitterRandom4");
+        this.posO = this.pos = new Vec3(tag.getDouble("posX"), tag.getDouble("posY"), tag.getDouble("posZ"));
     }
 
     public final CompoundTag serialize() {
@@ -436,20 +429,16 @@ public class ParticleEmitter implements MolangInstance {
         return tag;
     }
 
-    public void serialize(CompoundTag compound) {
-        compound.putString("particleId", particleId.toString());
-        compound.putString("expression", expression.getExpStr());
-        compound.putBoolean("hideOutline", hideOutline);
-        compound.putDouble("emitterRandom1", emitterRandom1);
-        compound.putDouble("emitterRandom2", emitterRandom2);
-        compound.putDouble("emitterRandom3", emitterRandom3);
-        compound.putDouble("emitterRandom4", emitterRandom4);
-        compound.putDouble("posX", pos.x);
-        compound.putDouble("posY", pos.y);
-        compound.putDouble("posZ", pos.z);
-        compound.putFloat("rotX", rot.x);
-        compound.putFloat("rotY", rot.y);
-        compound.putFloat("rotZ", rot.z);
+    public void serialize(CompoundTag tag) {
+        tag.putString("particleId", particleId.toString());
+        tag.putString("expression", expression.getExpStr());
+        tag.putDouble("emitterRandom1", emitterRandom1);
+        tag.putDouble("emitterRandom2", emitterRandom2);
+        tag.putDouble("emitterRandom3", emitterRandom3);
+        tag.putDouble("emitterRandom4", emitterRandom4);
+        tag.putDouble("posX", pos.x);
+        tag.putDouble("posY", pos.y);
+        tag.putDouble("posZ", pos.z);
     }
 
     public double getX() {
@@ -462,6 +451,11 @@ public class ParticleEmitter implements MolangInstance {
 
     public double getZ() {
         return pos.z;
+    }
+
+    public MutableParticleGroup getParticleGroup() {
+        if (particleGroup == null) this.particleGroup = new MutableParticleGroup(16384);
+        return particleGroup;
     }
 
     @Override
@@ -485,22 +479,22 @@ public class ParticleEmitter implements MolangInstance {
     }
 
     @Override
-    public double getRandom1() {
+    public float getRandom1() {
         return emitterRandom1;
     }
 
     @Override
-    public double getRandom2() {
+    public float getRandom2() {
         return emitterRandom2;
     }
 
     @Override
-    public double getRandom3() {
+    public float getRandom3() {
         return emitterRandom3;
     }
 
     @Override
-    public double getRandom4() {
+    public float getRandom4() {
         return emitterRandom4;
     }
 
@@ -515,8 +509,8 @@ public class ParticleEmitter implements MolangInstance {
     }
 
     @Override
-    public @Nullable Entity getAttachedEntity() {
-        return attached instanceof Entity entity ? entity : null;
+    public @Nullable ParticleEmitterAttachable getAttached() {
+        return attached;
     }
 
     @Override
@@ -527,10 +521,5 @@ public class ParticleEmitter implements MolangInstance {
     @Override
     public ParticleEmitter getEmitter() {
         return this;
-    }
-
-    public enum ParentMode {
-        LOCATOR,
-        WORLD
     }
 }

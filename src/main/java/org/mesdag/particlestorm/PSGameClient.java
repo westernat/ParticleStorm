@@ -5,108 +5,81 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.debug.DebugRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import org.lwjgl.opengl.GL11;
-import org.mesdag.particlestorm.api.IComponent;
-import org.mesdag.particlestorm.api.IEventNode;
-import org.mesdag.particlestorm.api.RegisterCustomComponentEvent;
-import org.mesdag.particlestorm.api.RegisterCustomEmitterTypeEvent;
-import org.mesdag.particlestorm.api.RegisterCustomEventNodeEvent;
-import org.mesdag.particlestorm.api.RegisterCustomParticleTypeEvent;
+import org.mesdag.particlestorm.api.*;
 import org.mesdag.particlestorm.api.geckolib.GeckoLibHelper;
 import org.mesdag.particlestorm.data.component.*;
 import org.mesdag.particlestorm.data.event.*;
 import org.mesdag.particlestorm.network.EmitterAttachPacketS2C;
 import org.mesdag.particlestorm.network.EmitterCreationPacketS2C;
-import org.mesdag.particlestorm.network.EmitterRemovalPacket;
-import org.mesdag.particlestorm.network.EmitterSynchronizePacket;
+import org.mesdag.particlestorm.network.EmitterRemovalPacketS2C;
+import org.mesdag.particlestorm.particle.MolangParticleCommand;
 import org.mesdag.particlestorm.particle.MolangParticleEngine;
-import org.mesdag.particlestorm.particle.MolangParticleInstance;
 import org.mesdag.particlestorm.particle.ParticleEmitter;
 import org.mesdag.particlestorm.particle.attach.EmitterAttachHandler;
 
-public final class PSGameClient implements ClientModInitializer {
-    public static final boolean IRIS_LOADED = FabricLoader.getInstance().isModLoaded("iris");
+import java.util.Queue;
 
-    public static final ParticleRenderType PARTICLE_ADD = new ParticleRenderType() {
+public final class PSGameClient implements ClientModInitializer {
+    public static final ParticleRenderType PARTICLE_ADD = new IDepthPrepassParticleType() {
         @Override
-        public void begin(BufferBuilder buffer, TextureManager textureManager) {
-            if (!IRIS_LOADED) {
-                RenderSystem.setShader(() -> particleAdd);
-            }
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        public void begin(BufferBuilder builder, TextureManager textureManager) {
             RenderSystem.depthMask(false);
             RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
             RenderSystem.enableBlend();
             RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
         }
 
-        @Override
-        public void end(Tesselator tesselator) {
-            tesselator.end();
-        }
-
-        @Override
         public String toString() {
             return "PARTICLE_ADD";
         }
     };
-
-    public static final ParticleRenderType PARTICLE_BLEND = new ParticleRenderType() {
+    public static final ParticleRenderType PARTICLE_BLEND = new IDepthPrepassParticleType() {
         @Override
-        public void begin(BufferBuilder buffer, TextureManager textureManager) {
-            if (!IRIS_LOADED) {
-                RenderSystem.setShader(PSGameClient::getParticleNoDiscardShader);
-            }
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        public void begin(BufferBuilder builder, TextureManager textureManager) {
             RenderSystem.depthMask(false);
             RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
             RenderSystem.enableBlend();
             RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
         }
 
-        @Override
-        public void end(Tesselator tesselator) {
-            tesselator.end();
-        }
-
-        @Override
         public String toString() {
             return "PARTICLE_BLEND";
         }
     };
+    public static final ReferenceSet<ParticleRenderType> OPAQUE = Util.make(new ReferenceOpenHashSet<>(), set -> {
+        set.add(ParticleRenderType.PARTICLE_SHEET_OPAQUE);
+        set.add(ParticleRenderType.PARTICLE_SHEET_LIT);
+    });
 
     private static ShaderInstance particleNoDiscard;
-    private static ShaderInstance particleAdd;
 
     public static ShaderInstance getParticleNoDiscardShader() {
         return particleNoDiscard;
@@ -114,47 +87,37 @@ public final class PSGameClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
-            context.register(ParticleStorm.asResource("particle_no_discard"), DefaultVertexFormat.PARTICLE, shader -> particleNoDiscard = shader);
-            context.register(ParticleStorm.asResource("particle_add"), DefaultVertexFormat.PARTICLE, shader -> particleAdd = shader);
-        });
-
+        CoreShaderRegistrationCallback.EVENT.register(context -> context.register(ParticleStorm.asResource("particle_no_discard"), DefaultVertexFormat.PARTICLE, shader -> particleNoDiscard = shader));
         PSClientConfigs.onLoad();
-        RegisterCustomParticleTypeEvent.registerDefaults();
-        ParticleFactoryRegistry.getInstance().register(ParticleStorm.MOLANG, new MolangParticleInstance.Provider());
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> MolangParticleCommand.registerClient(dispatcher));
+
+        if (ParticleStorm.GECKOLIB_LOADED) {
+            GeckoLibHelper.postEvent();
+            if (ParticleStorm.DEBUG) {
+                GeckoLibHelper.registerRenderers();
+            }
+        }
+        EmitterAttachHandler.postEvent();
+
         registerComponents();
         registerEventNodes();
         RegisterCustomEmitterTypeEvent.postEvent();
-        EmitterAttachHandler.postEvent();
-        if (ParticleStorm.GECKOLIB_LOADED) {
-            GeckoLibHelper.postEvent();
-        }
-
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(MolangParticleEngine.INSTANCE);
-        ClientTickEvents.START_CLIENT_TICK.register(client -> tick());
-        WorldRenderEvents.AFTER_ENTITIES.register(PSGameClient::renderEmitterOutlines);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            MolangParticleEngine.INSTANCE.removeAll();
-            EmitterAttachHandler.clearEmitters();
-            if (ParticleStorm.GECKOLIB_LOADED) {
-                GeckoLibHelper.clearReloadCallbacks();
-            }
-        });
 
-        ClientPlayNetworking.registerGlobalReceiver(EmitterCreationPacketS2C.TYPE, EmitterCreationPacketS2C::handleClient);
-        ClientPlayNetworking.registerGlobalReceiver(EmitterAttachPacketS2C.TYPE, EmitterAttachPacketS2C::handleClient);
-        ClientPlayNetworking.registerGlobalReceiver(EmitterRemovalPacket.TYPE, EmitterRemovalPacket::handleClient);
-        ClientPlayNetworking.registerGlobalReceiver(EmitterSynchronizePacket.TYPE, EmitterSynchronizePacket::handleClient);
+        ClientTickEvents.START_CLIENT_TICK.register(PSGameClient::clientTick$Pre);
+        WorldRenderEvents.AFTER_ENTITIES.register(PSGameClient::renderLevelStage);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> EmitterAttachHandler.clearEmitters());
+
+        ClientPlayNetworking.registerGlobalReceiver(EmitterAttachPacketS2C.TYPE, EmitterAttachPacketS2C::handle);
+        ClientPlayNetworking.registerGlobalReceiver(EmitterCreationPacketS2C.TYPE, EmitterCreationPacketS2C::handle);
+        ClientPlayNetworking.registerGlobalReceiver(EmitterRemovalPacketS2C.TYPE, EmitterRemovalPacketS2C::handle);
     }
 
-    private static void tick() {
-        Minecraft minecraft = Minecraft.getInstance();
-        LocalPlayer localPlayer = minecraft.player;
-        if (localPlayer == null) {
-            MolangParticleEngine.INSTANCE.removeAll();
-        } else if (!minecraft.isPaused()) {
-            MolangParticleEngine.INSTANCE.tick(localPlayer);
-            if (PSClientConfigs.emitterAutoRemoveIntervalTick <= 1 || localPlayer.level().getGameTime() % PSClientConfigs.emitterAutoRemoveIntervalTick == 0) {
+    public static void clientTick$Pre(Minecraft minecraft) {
+        LocalPlayer player = minecraft.player;
+        if (player != null && !minecraft.isPaused()) {
+            MolangParticleEngine.INSTANCE.tick(minecraft, player);
+            if (PSClientConfigs.emitterAutoRemoveIntervalTick <= 1 || player.clientLevel.getGameTime() % PSClientConfigs.emitterAutoRemoveIntervalTick == 0) {
                 Camera camera = minecraft.gameRenderer.getMainCamera();
                 if (camera.isInitialized()) {
                     EmitterAttachHandler.tick(camera);
@@ -163,95 +126,86 @@ public final class PSGameClient implements ClientModInitializer {
         }
     }
 
-    private static void renderEmitterOutlines(WorldRenderContext context) {
-        if (!PSClientConfigs.showEmitterOutline) {
-            return;
-        }
-
+    public static void renderLevelStage(WorldRenderContext context) {
+        if (!ParticleStorm.DEBUG) return;
         Minecraft minecraft = Minecraft.getInstance();
-        if (!minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes()) {
-            return;
-        }
-
+        if (minecraft.screen != null || !minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes()) return;
         PoseStack poseStack = context.matrixStack();
-        MultiBufferSource consumers = context.consumers();
-        if (poseStack == null || consumers == null) {
-            return;
-        }
-
-        Vec3 cameraPos = context.camera().getPosition();
+        MultiBufferSource.BufferSource bufferSource = minecraft.renderBuffers().bufferSource();
+        Camera camera = context.camera();
+        double camX = camera.getPosition().x;
+        double camY = camera.getPosition().y;
+        double camZ = camera.getPosition().z;
         float partialTick = context.tickDelta();
-        for (ParticleEmitter emitter : MolangParticleEngine.INSTANCE.getEmitters()) {
-            if (emitter.hideOutline) continue;
+        var iterator = MolangParticleEngine.INSTANCE.getEmitters();
+        while (iterator.hasNext()) {
+            ParticleEmitter emitter = iterator.next().getValue();
             double x = Mth.lerp(partialTick, emitter.posO.x, emitter.getX());
             double y = Mth.lerp(partialTick, emitter.posO.y, emitter.getY());
             double z = Mth.lerp(partialTick, emitter.posO.z, emitter.getZ());
-            int particleCount = emitter.activeParticleCount;
-            int limit = emitter.particleGroup == null ? 0 : emitter.particleGroup.getLimit();
-            int countColor = limit > 0 && particleCount >= limit ? 0xFF0000 : 0xFFFFFF;
-
-            DebugRenderer.renderFloatingText(poseStack, consumers, emitter.particleId == null ? "unknown" : emitter.particleId.toString(), x, y + 0.5, z, 0xFFFFFF);
-            DebugRenderer.renderFloatingText(poseStack, consumers, "id: " + emitter.id, x, y + 0.3, z, 0xFFFFFF);
-            DebugRenderer.renderFloatingText(poseStack, consumers, "particles: " + particleCount, x, y + 0.1, z, countColor);
+            double size = 0.5 * emitter.getLocalSpaceScale();
+            DebugRenderer.renderFloatingText(poseStack, bufferSource, emitter.particleId.toString(), x, y + size, z, 0xFFFFFF);
+            DebugRenderer.renderFloatingText(poseStack, bufferSource, "id: " + emitter.id, x, y + 0.3, z, 0xFFFFFF);
+            Queue<IMolangParticleInstance> queue = MolangParticleEngine.INSTANCE.getParticlesForEmitter(emitter);
+            int count = queue == null ? 0 : queue.size();
+            DebugRenderer.renderFloatingText(poseStack, bufferSource, "particles: " + count, x, y + 0.1, z, count >= emitter.getParticleGroup().getLimit() ? 0xFF0000 : 0xFFFFFF);
             poseStack.pushPose();
-            poseStack.translate(x - cameraPos.x, y - cameraPos.y, z - cameraPos.z);
-            LevelRenderer.renderLineBox(poseStack, consumers.getBuffer(RenderType.lines()), -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0.0F, 1.0F, 0.0F, 1.0F);
+            poseStack.translate(x - camX, y - camY, z - camZ);
+            LevelRenderer.renderLineBox(poseStack, bufferSource.getBuffer(RenderType.lines()), -size, -size, -size, size, size, size, 0, 1, 0, 1);
             poseStack.popPose();
         }
     }
 
     private static void registerComponents() {
-        IComponent.register("emitter_local_space", EmitterLocalSpace.CODEC);
-        IComponent.register("emitter_initialization", EmitterInitialization.CODEC);
+        IComponent.register(EmitterLocalSpace.ID, EmitterLocalSpace.CODEC);
+        IComponent.register(EmitterInitialization.ID, EmitterInitialization.CODEC);
 
-        IComponent.register("emitter_rate_instant", EmitterRate.Instant.CODEC);
-        IComponent.register("emitter_rate_steady", EmitterRate.Steady.CODEC);
-        IComponent.register("emitter_rate_manual", EmitterRate.Manual.CODEC);
+        IComponent.register(EmitterRate.Instant.ID, EmitterRate.Instant.CODEC);
+        IComponent.register(EmitterRate.Steady.ID, EmitterRate.Steady.CODEC);
+        IComponent.register(EmitterRate.Manual.ID, EmitterRate.Manual.CODEC);
 
-        IComponent.register("emitter_lifetime_looping", EmitterLifetime.Looping.CODEC);
-        IComponent.register("emitter_lifetime_once", EmitterLifetime.Once.CODEC);
-        IComponent.register("emitter_lifetime_expression", EmitterLifetime.Expression.CODEC);
-        IComponent.register("emitter_lifetime_events", EmitterLifetimeEvents.CODEC);
+        IComponent.register(EmitterLifetime.Looping.ID, EmitterLifetime.Looping.CODEC);
+        IComponent.register(EmitterLifetime.Once.ID, EmitterLifetime.Once.CODEC);
+        IComponent.register(EmitterLifetime.Expression.ID, EmitterLifetime.Expression.CODEC);
+        IComponent.register(EmitterLifetimeEvents.ID, EmitterLifetimeEvents.CODEC);
 
         IComponent.register(EmitterShape.Point.ID, EmitterShape.Point.CODEC);
         IComponent.register(EmitterShape.Sphere.ID, EmitterShape.Sphere.CODEC);
         IComponent.register(EmitterShape.Box.ID, EmitterShape.Box.CODEC);
         IComponent.register(EmitterShape.EntityAABB.ID, EmitterShape.EntityAABB.CODEC);
         IComponent.register(EmitterShape.Disc.ID, EmitterShape.Disc.CODEC);
-        IComponent.register(ParticleStorm.asResource("emitter_multi_shape"), EmitterMultiShape.CODEC);
+        IComponent.register(EmitterMultiShape.ID, EmitterMultiShape.CODEC);
 
-        IComponent.register("particle_initial_speed", ParticleInitialSpeed.CODEC);
-        IComponent.register("particle_initial_spin", ParticleInitialSpin.CODEC);
+        IComponent.register(ParticleInitialSpeed.ID, ParticleInitialSpeed.CODEC);
+        IComponent.register(ParticleInitialSpin.ID, ParticleInitialSpin.CODEC);
         IComponent.register(ParticleInitialization.ID, ParticleInitialization.CODEC);
 
         IComponent.register(ParticleMotionDynamic.ID, ParticleMotionDynamic.CODEC);
-        IComponent.register("particle_motion_parametric", ParticleMotionParametric.CODEC);
+        IComponent.register(ParticleMotionParametric.ID, ParticleMotionParametric.CODEC);
         IComponent.register(ParticleMotionCollision.ID, ParticleMotionCollision.CODEC);
 
         IComponent.register(ParticleAppearanceBillboard.ID, ParticleAppearanceBillboard.CODEC);
-        IComponent.register("particle_appearance_tinting", ParticleAppearanceTinting.CODEC);
-        IComponent.register("particle_appearance_lighting", ParticleAppearanceLighting.CODEC);
+        IComponent.register(ParticleAppearanceTinting.ID, ParticleAppearanceTinting.CODEC);
+        IComponent.register(ParticleAppearanceLighting.ID, ParticleAppearanceLighting.CODEC);
 
-        IComponent.register("particle_lifetime_expression", ParticleLifetimeExpression.CODEC);
+        IComponent.register(ParticleLifetimeExpression.ID, ParticleLifetimeExpression.CODEC);
         IComponent.register(ParticleLifeTimeEvents.ID, ParticleLifeTimeEvents.CODEC);
-        IComponent.register("particle_kill_plane", ParticleLifetimeKillPlane.CODEC);
-        IComponent.register("particle_expire_if_in_blocks", ParticleExpireIfInBlocks.CODEC);
-        IComponent.register("particle_expire_if_not_in_blocks", ParticleExpireIfNotInBlocks.CODEC);
+        IComponent.register(ParticleLifetimeKillPlane.ID, ParticleLifetimeKillPlane.CODEC);
+        IComponent.register(ParticleExpireIfInBlocks.ID, ParticleExpireIfInBlocks.CODEC);
+        IComponent.register(ParticleExpireIfNotInBlocks.ID, ParticleExpireIfNotInBlocks.CODEC);
 
-        PSModClient.registerCustomComponent(new RegisterCustomComponentEvent());
-        RegisterCustomComponentEvent.EVENT.invoker().onRegister(new RegisterCustomComponentEvent());
+        RegisterCustomComponentEvent.EVENT.invoker().accept(new RegisterCustomComponentEvent());
+        RegisterComponentGridEvent.postEvent();
     }
 
     private static void registerEventNodes() {
         IEventNode.register("sequence", EventSequence.CODEC);
-        IEventNode.register("weight", EventRandomize.Weight.CODEC);
         IEventNode.register("randomize", EventRandomize.CODEC);
         IEventNode.register("particle_effect", ParticleEffect.CODEC);
         IEventNode.register("sound_effect", SoundEffect.CODEC);
         IEventNode.register("expression", NodeMolangExp.CODEC);
         IEventNode.register("log", EventLog.CODEC);
 
-        PSModClient.registerCustomEventNode(new RegisterCustomEventNodeEvent());
-        RegisterCustomEventNodeEvent.EVENT.invoker().onRegister(new RegisterCustomEventNodeEvent());
+        RegisterCustomEventNodeEvent.EVENT.invoker().accept(new RegisterCustomEventNodeEvent());
     }
 }
