@@ -42,6 +42,7 @@ import org.mesdag.particlestorm.particle.screen.ScreenParticleEmitter;
 import java.io.Reader;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 
 public final class MolangParticleEngine extends MolangParticleManager implements PreparableReloadListener {
@@ -49,6 +50,7 @@ public final class MolangParticleEngine extends MolangParticleManager implements
     private static final FileToIdConverter PARTICLE_LISTER = FileToIdConverter.json("particle_definitions");
     private static final DefinedParticleEffect ERROR_EFFECT = new DefinedParticleEffect(new ParticleDescription(ParticleStorm.asResource("_"), new DescriptionParameters(DescriptionMaterial.NO_RENDER, ParticleStorm.asResource("_")), ParticleTypes.BLOCK), Map.of(), Map.of(), Map.of());
     private static MolangParticleManager screenManager;
+    private final CopyOnWriteArrayList<MolangParticleManager> customManagers = new CopyOnWriteArrayList<>();
 
     private Map<ResourceLocation, DefinedParticleEffect> id2Effect = Map.of();
     private Map<ResourceLocation, ParticlePreset> id2Particle = Map.of();
@@ -122,6 +124,9 @@ public final class MolangParticleEngine extends MolangParticleManager implements
         }
         screenManager = minecraft.screen instanceof IParticleManagerScreen screen ? screen.getManager() : null;
         super.tick(minecraft, player);
+        for (MolangParticleManager manager : customManagers) {
+            manager.tick(minecraft, player);
+        }
         if (!tracker.isEmpty()) {
             var iterator = tracker.object2ObjectEntrySet().fastIterator();
             while (iterator.hasNext()) {
@@ -139,30 +144,41 @@ public final class MolangParticleEngine extends MolangParticleManager implements
         return screenManager;
     }
 
+    /**
+     * Ticks and clears a custom manager with the engine. Add emitters directly to the
+     * manager and render it in the desired pass. Registration is idempotent and
+     * survives world changes. Use the owning manager for manager-local emitter IDs.
+     */
+    public void registerCustomManager(MolangParticleManager manager) {
+        if (manager == this) throw new IllegalArgumentException("The world manager already ticks itself");
+        customManagers.addIfAbsent(Objects.requireNonNull(manager));
+    }
+
+    /** Stops lifecycle callbacks without clearing the manager's particles. */
+    public void unregisterCustomManager(MolangParticleManager manager) {
+        customManagers.remove(manager);
+    }
+
+    private static MolangParticleManager managerFor(@Nullable ParticleEmitter emitter) {
+        if (emitter != null && emitter.getManager() != null) return emitter.getManager();
+        if (screenManager != null && emitter instanceof ScreenParticleEmitter) return screenManager;
+        return INSTANCE;
+    }
+
     @ApiStatus.Internal
     public static void _addParticle(IMolangParticleInstance instance) {
-        if (getScreenManager() != null && instance.getEmitter() instanceof ScreenParticleEmitter) {
-            getScreenManager().addParticle(instance);
-        } else {
-            INSTANCE.addParticle(instance);
-        }
+        managerFor(instance.getEmitter()).addParticle(instance);
     }
 
     @ApiStatus.Internal
     public static void _addEmitter(ParticleEmitter emitter) {
-        if (getScreenManager() != null && emitter instanceof ScreenParticleEmitter) {
-            getScreenManager().addEmitter(emitter);
-        } else {
-            INSTANCE.addEmitter(emitter);
-        }
+        managerFor(emitter).addEmitter(emitter);
     }
 
     @ApiStatus.Internal
     public static void _removeEmitter(int id) {
-        if (getScreenManager() != null && getScreenManager().removeEmitter(id) instanceof ScreenParticleEmitter) {
-            return;
-        }
-        INSTANCE.removeEmitter(id);
+        ParticleEmitter emitter = _getEmitter(id);
+        if (emitter != null) managerFor(emitter).removeEmitter(id);
     }
 
     public boolean addTrackedEmitter(Entity entity, ResourceLocation particleId, MolangExp expression) {
@@ -194,6 +210,9 @@ public final class MolangParticleEngine extends MolangParticleManager implements
     @Override
     public void removeAll() {
         super.removeAll();
+        for (MolangParticleManager manager : customManagers) {
+            manager.removeAll();
+        }
         tracker.clear();
     }
 
@@ -202,15 +221,18 @@ public final class MolangParticleEngine extends MolangParticleManager implements
         if (getScreenManager() != null && getScreenManager().getEmitter(id) instanceof ScreenParticleEmitter emitter) {
             return emitter;
         }
-        return INSTANCE.getEmitter(id);
+        ParticleEmitter found = INSTANCE.getEmitter(id);
+        if (found != null) return found;
+        for (MolangParticleManager manager : INSTANCE.customManagers) {
+            found = manager.getEmitter(id);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     @ApiStatus.Internal
     public static @Nullable Queue<IMolangParticleInstance> _getParticlesForEmitter(ParticleEmitter emitter) {
-        if (getScreenManager() != null && emitter instanceof ScreenParticleEmitter) {
-            return getScreenManager().getParticlesForEmitter(emitter);
-        }
-        return INSTANCE.getParticlesForEmitter(emitter);
+        return managerFor(emitter).getParticlesForEmitter(emitter);
     }
 
     @Override

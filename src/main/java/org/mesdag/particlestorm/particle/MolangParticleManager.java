@@ -144,6 +144,7 @@ public class MolangParticleManager {
     }
 
     public void addEmitter(ParticleEmitter emitter) {
+        emitter.setManager(this);
         emitter.id = allocator.allocate();
         // 所有新建发射器都先进队列，tick 开始时统一并入 `emitters`
         emittersToAdd.add(emitter);
@@ -162,6 +163,7 @@ public class MolangParticleManager {
 
     public void loadEmitter(Level level, int id, CompoundTag tag) {
         ParticleEmitter emitter = RegisterCustomEmitterTypeEvent.create(level, tag);
+        emitter.setManager(this);
         emitter.id = id;
         emitters.put(id, emitter);
         if (allocator.forceAllocate(id)) {
@@ -256,7 +258,8 @@ public class MolangParticleManager {
     }
 
     public int totalParticleCount() {
-        return particlesForEmitter.values().stream().mapToInt(Queue::size).sum();
+        // Particles can outlive a one-shot emitter and its per-emitter queue.
+        return groupedParticles.values().stream().mapToInt(Queue::size).sum();
     }
 
     public void renderParticles(LightTexture lightTexture, TextureManager textureManager, Camera camera, float partialTick, Frustum frustum, Predicate<ParticleRenderType> renderTypePredicate) {

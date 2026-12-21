@@ -8,6 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4x3f;
@@ -75,6 +76,7 @@ public class ParticleEmitter implements MolangInstance {
     public transient float[] cachedLooping;
 
     public transient final Level level;
+    protected transient @Nullable MolangParticleManager manager;
     protected Vec3 pos;
     public Vec3 posO;
     private transient boolean removed;
@@ -115,6 +117,7 @@ public class ParticleEmitter implements MolangInstance {
 
     public ParticleEmitter(ParticleEmitter parent, ParticleEffect effect) {
         this.type = parent.type;
+        this.manager = parent.manager;
         this.level = parent.level;
         setPos(parent.pos);
         this.posO = pos;
@@ -368,6 +371,16 @@ public class ParticleEmitter implements MolangInstance {
                 updatePos(p.x, p.y, p.z);
             }
         }
+    }
+
+    /** The manager that owns this emitter, or null before it has been added. */
+    public @Nullable MolangParticleManager getManager() {
+        return manager;
+    }
+
+    @ApiStatus.Internal
+    public void setManager(@Nullable MolangParticleManager manager) {
+        this.manager = manager;
     }
 
     public void remove() {
