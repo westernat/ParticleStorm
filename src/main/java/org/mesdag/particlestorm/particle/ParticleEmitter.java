@@ -41,6 +41,10 @@ public class ParticleEmitter implements MolangInstance {
     private transient Matrix4x3f localSpace;
     /// [#localSpace] 线性部分的统一缩放，见 [#getLocalSpaceScale()]。
     private transient float localSpaceScale = 1.0F;
+    private transient @Nullable Boolean localPositionOverride;
+    private transient @Nullable Boolean localRotationOverride;
+    private transient @Nullable Boolean localVelocityOverride;
+    private transient @Nullable Boolean localScaleOverride;
 
     protected transient EmitterPreset preset;
     protected transient VariableTable vars;
@@ -142,8 +146,10 @@ public class ParticleEmitter implements MolangInstance {
                 }
             }
         };
-        addParent(parent);
         createVars();
+        setLocalSpaceMode(parent.localPositionOverride, parent.localRotationOverride,
+                parent.localVelocityOverride, parent.localScaleOverride);
+        addParent(parent);
         for (ParticleEffect.SharedVar shared : effect.sharedVars()) {
             Variable variable = parent.getVars().getVariable(shared.name());
             if (variable == null) {
@@ -291,19 +297,49 @@ public class ParticleEmitter implements MolangInstance {
         this.pos = new Vec3(x, y, z);
     }
 
-    public void local2World(Vector3f vec, float partialTick) {
-        if (isLocalSpace()) {
-            if (preset.localRotation) {
-                vec.mulDirection(localSpace);
-            }
-            if (preset.localPosition) {
-                vec.add(
-                        (float) Mth.lerp(partialTick, posO.x, pos.x),
-                        (float) Mth.lerp(partialTick, posO.y, pos.y),
-                        (float) Mth.lerp(partialTick, posO.z, pos.z)
-                );
-            }
+    /// Override this emitter's local-space flags. A null value uses the corresponding particle definition setting.
+    /// Child emitters inherit the overrides and resolve unset flags against their own definitions.
+    public final void setLocalSpaceMode(@Nullable Boolean position, @Nullable Boolean rotation,
+                                         @Nullable Boolean velocity, @Nullable Boolean scale) {
+        boolean localPosition = position != null ? position : preset.localPosition;
+        boolean localRotation = rotation != null ? rotation : preset.localRotation;
+        if (localRotation && !localPosition) {
+            throw new IllegalArgumentException("Local rotation requires local position");
         }
+        localPositionOverride = position;
+        localRotationOverride = rotation;
+        localVelocityOverride = velocity;
+        localScaleOverride = scale;
+    }
+
+    public boolean isLocalPosition() {
+        return localPositionOverride != null ? localPositionOverride : preset.localPosition;
+    }
+
+    public boolean isLocalRotation() {
+        return localRotationOverride != null ? localRotationOverride : preset.localRotation;
+    }
+
+    public boolean isLocalVelocity() {
+        return localVelocityOverride != null ? localVelocityOverride : preset.localVelocity;
+    }
+
+    public boolean isLocalScale() {
+        return localScaleOverride != null ? localScaleOverride : preset.localScale;
+    }
+
+    public void local2World(Vector3f vec, float partialTick) {
+        if (!isLocalSpace() || !isLocalPosition()) return;
+        if (isLocalRotation()) {
+            vec.mulDirection(localSpace);
+        } else if (isLocalScale() && localSpaceScale != 1.0F) {
+            vec.mul(localSpaceScale);
+        }
+        vec.add(
+                (float) Mth.lerp(partialTick, posO.x, pos.x),
+                (float) Mth.lerp(partialTick, posO.y, pos.y),
+                (float) Mth.lerp(partialTick, posO.z, pos.z)
+        );
     }
 
     public final boolean isLocalSpace() {
@@ -322,7 +358,7 @@ public class ParticleEmitter implements MolangInstance {
     /// 非等比缩放取三个轴缩放系数的几何平均值（体积等效的等比缩放）。
     /// 没有本地空间（或矩阵退化）时返回 1。
     public final float getLocalSpaceScale() {
-        return preset.localScale ? localSpaceScale : 1;
+        return isLocalScale() ? localSpaceScale : 1;
     }
 
     private static final Quaternionf spaceRotation = new Quaternionf();
@@ -340,7 +376,7 @@ public class ParticleEmitter implements MolangInstance {
     ///
     /// 返回 null 表示粒子的朝向本来就定义在世界空间中（不是本地空间，或未启用 [EmitterPreset#localRotation]）。
     public final @Nullable Quaternionf getLocalSpaceRotation() {
-        if (localSpace != null && preset.localRotation) {
+        if (localSpace != null && isLocalRotation()) {
             // localSpace 的线性部分含实体/骨骼缩放。getNormalizedRotation 只适用于纯旋转矩阵，
             // 直接把带缩放的矩阵传进去会把缩放混进四元数：缩放不为 1 时提取出的旋转角是错的
             // （缩放越大、骨骼转角越大误差越大），表现为粒子贴图朝向乱转、边缘穿出方块。

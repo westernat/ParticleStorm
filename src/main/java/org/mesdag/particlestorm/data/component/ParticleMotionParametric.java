@@ -56,7 +56,7 @@ public record ParticleMotionParametric(FloatMolangExp3 relativePosition, FloatMo
             vec.set(relativePosition.calculate(instance));
             ParticleEmitter emitter = instance.getEmitter();
             if (emitter.isLocalSpace()) {
-                if (!emitter.getPreset().localPosition) {
+                if (!emitter.isLocalPosition()) {
                     vec.mulDirection(emitter.getLocalSpace());
                     Vec3 emitterPos = emitter.getPosition();
                     vec.add((float) emitterPos.x, (float) emitterPos.y, (float) emitterPos.z);
