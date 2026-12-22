@@ -37,9 +37,9 @@ public class ParticleEmitter implements MolangInstance {
     public ResourceLocation particleId;
     public MolangExp expression;
 
-    private transient Matrix4x3f localSpace;
+    protected transient Matrix4x3f localSpace;
     /// [#localSpace] 线性部分的统一缩放，见 [#getLocalSpaceScale()]。
-    private transient float localSpaceScale = 1.0F;
+    protected transient float localSpaceScale = 1.0F;
 
     protected transient EmitterPreset preset;
     protected transient VariableTable vars;
@@ -77,7 +77,7 @@ public class ParticleEmitter implements MolangInstance {
     public transient final Level level;
     protected Vec3 pos;
     public Vec3 posO;
-    private transient boolean removed;
+    protected transient boolean removed;
 
     public ParticleEmitter(ResourceLocation type, Level level, Vec3 pos, ResourceLocation particleId, MolangExp expression) {
         this.type = type;
@@ -290,10 +290,10 @@ public class ParticleEmitter implements MolangInstance {
 
     public void local2World(Vector3f vec, float partialTick) {
         if (isLocalSpace()) {
-            if (preset.localRotation) {
+            if (isLocalRotation()) {
                 vec.mulDirection(localSpace);
             }
-            if (preset.localPosition) {
+            if (isLocalPosition()) {
                 vec.add(
                         (float) Mth.lerp(partialTick, posO.x, pos.x),
                         (float) Mth.lerp(partialTick, posO.y, pos.y),
@@ -303,23 +303,32 @@ public class ParticleEmitter implements MolangInstance {
         }
     }
 
-    public final boolean isLocalSpace() {
+    public boolean isLocalSpace() {
         return localSpace != null;
     }
 
-    public final Matrix4x3f getLocalSpace() {
+    public Matrix4x3f getLocalSpace() {
         return localSpace;
     }
 
-    /// 本地空间的统一缩放。
-    ///
-    /// 本地空间粒子挂在被缩放的实体/骨骼上时，[#local2World] 会把本地空间矩阵的缩放作用到粒子上，
-    /// 渲染大小也必须乘上同一个系数，否则会出现「粒子位置被放大、贴图大小不变」。
-    ///
-    /// 非等比缩放取三个轴缩放系数的几何平均值（体积等效的等比缩放）。
-    /// 没有本地空间（或矩阵退化）时返回 1。
-    public final float getLocalSpaceScale() {
-        return preset.localScale ? localSpaceScale : 1;
+    public float getLocalSpaceScale() {
+        return isLocalScale() ? localSpaceScale : 1;
+    }
+
+    public boolean isLocalPosition() {
+        return preset.localPosition;
+    }
+
+    public boolean isLocalRotation() {
+        return preset.localRotation;
+    }
+
+    public boolean isLocalVelocity() {
+        return preset.localVelocity;
+    }
+
+    public boolean isLocalScale() {
+        return preset.localScale;
     }
 
     private static final Quaternionf spaceRotation = new Quaternionf();
@@ -333,19 +342,11 @@ public class ParticleEmitter implements MolangInstance {
         return (float) Math.cbrt(product);
     }
 
-    /// 本地空间 -> 世界空间的旋转。
-    ///
-    /// 返回 null 表示粒子的朝向本来就定义在世界空间中（不是本地空间，或未启用 [EmitterPreset#localRotation]）。
-    public final @Nullable Quaternionf getLocalSpaceRotation() {
-        if (localSpace != null && preset.localRotation) {
-            // localSpace 的线性部分含实体/骨骼缩放。getNormalizedRotation 只适用于纯旋转矩阵，
-            // 直接把带缩放的矩阵传进去会把缩放混进四元数：缩放不为 1 时提取出的旋转角是错的
-            // （缩放越大、骨骼转角越大误差越大），表现为粒子贴图朝向乱转、边缘穿出方块。
-            // getUnnormalizedRotation 会先按轴归一化，只保留旋转。
+    public @Nullable Quaternionf getLocalSpaceRotation() {
+        if (isLocalSpace() && isLocalRotation()) {
             localSpace.getUnnormalizedRotation(spaceRotation);
             float lengthSq = spaceRotation.lengthSquared();
             if (!Float.isFinite(lengthSq) || lengthSq < 1.0E-12F) {
-                // 矩阵退化（例如缩放为 0）：不做旋转，避免 NaN 传到顶点
                 return null;
             }
             return spaceRotation.normalize();
@@ -353,11 +354,11 @@ public class ParticleEmitter implements MolangInstance {
         return null;
     }
 
-    public final void setLocalSpace(@Nullable Matrix4x3f space) {
+    public void setLocalSpace(@Nullable Matrix4x3f space) {
         setLocalSpace(space, true);
     }
 
-    public final void setLocalSpace(@Nullable Matrix4x3f space, boolean updatePos) {
+    public void setLocalSpace(@Nullable Matrix4x3f space, boolean updatePos) {
         this.localSpace = space;
         this.localSpaceScale = computeLocalSpaceScale(space);
         if (updatePos) {
@@ -422,7 +423,7 @@ public class ParticleEmitter implements MolangInstance {
         this.posO = this.pos = new Vec3(tag.getDouble("posX"), tag.getDouble("posY"), tag.getDouble("posZ"));
     }
 
-    public final CompoundTag serialize() {
+    public CompoundTag serialize() {
         CompoundTag tag = new CompoundTag();
         tag.putString(TYPE_KEY, type.toString());
         serialize(tag);

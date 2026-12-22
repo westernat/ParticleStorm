@@ -39,29 +39,15 @@ import java.util.Queue;
 import java.util.function.Predicate;
 
 public class MolangParticleManager {
-    /// 所有新建的发射器都先进这个队列，tick 开始时统一并入 `emitters`：
-    /// tick 期间（事件节点里发射粒子）不会破坏正在遍历的 fastutil 迭代器，tick 外的添加也只是延迟一帧生效。
+    protected static final Reference2ObjectOpenHashMap<ParticleRenderType, VertexBuffer> particleBuffers = new Reference2ObjectOpenHashMap<>();
+
+    protected final IntAllocator allocator = new IntAllocator(1);
     protected final Queue<ParticleEmitter> emittersToAdd = new ArrayDeque<>();
-    /// `emittersToAdd` 的 id → 发射器索引。
-    ///
-    /// [org.mesdag.particlestorm.api.geckolib.GeckoLibHelper#processParticleEffect] 在**渲染线程**每帧都会用 id 反查发射器；
-    /// 只扫队列的话，队列一长就是每帧 O(n)。这里把 pending 发射器也建成 O(1) 索引。
     protected final Int2ObjectOpenHashMap<ParticleEmitter> pendingEmitters = new Int2ObjectOpenHashMap<>();
     protected final Int2ObjectOpenHashMap<ParticleEmitter> emitters = new Int2ObjectOpenHashMap<>();
     protected final Int2ObjectOpenHashMap<Queue<IMolangParticleInstance>> particlesForEmitter = new Int2ObjectOpenHashMap<>();
     protected final Queue<IMolangParticleInstance> particlesToAdd = new ArrayDeque<>();
     protected final Reference2ObjectOpenHashMap<ParticleRenderType, Queue<IMolangParticleInstance>> groupedParticles = new Reference2ObjectOpenHashMap<>();
-    /// 颜色 pass 不写深度的渲染类型需要把同一份顶点画两遍，而 {@link VertexBuffer#upload}
-    /// 会关闭传入的 {@link MeshData}，所以按渲染类型缓存顶点缓冲，避免每帧新建 GL buffer。
-    ///
-    /// 用静态缓存：编辑器预览的 manager 每次 `init` 都会重建，挂在实例上会随开/关编辑器泄漏 GL buffer。
-    /// 渲染线程是串行的，预览和世界共用同一份缓冲不会冲突。
-    private static final Reference2ObjectOpenHashMap<ParticleRenderType, VertexBuffer> particleBuffers = new Reference2ObjectOpenHashMap<>();
-    public final IntAllocator allocator;
-
-    public MolangParticleManager(IntAllocator allocator) {
-        this.allocator = allocator;
-    }
 
     @SuppressWarnings("CallToPrintStackTrace")
     public void tick(Minecraft minecraft, LocalPlayer player) {
@@ -145,51 +131,48 @@ public class MolangParticleManager {
 
     public void addEmitter(ParticleEmitter emitter) {
         emitter.id = allocator.allocate();
-        // 所有新建发射器都先进队列，tick 开始时统一并入 `emitters`
         emittersToAdd.add(emitter);
         pendingEmitters.put(emitter.id, emitter);
     }
 
-    /// 丢弃还没并入的发射器（清场/重置时用，避免 id 泄漏）。
     private void discardPendingEmitters() {
         ParticleEmitter emitter;
         while ((emitter = emittersToAdd.poll()) != null) {
             emitter.onRemove();
-            allocator.release(emitter.id);
+            releaseId(emitter.id);
         }
         pendingEmitters.clear();
     }
 
-    public void loadEmitter(Level level, int id, CompoundTag tag) {
+    public ParticleEmitter loadEmitter(Level level, int id, CompoundTag tag) {
         ParticleEmitter emitter = RegisterCustomEmitterTypeEvent.create(level, tag);
         emitter.id = id;
         emitters.put(id, emitter);
         if (allocator.forceAllocate(id)) {
             ParticleStorm.LOGGER.warn("There was an emitter exist before, now replaced");
         }
+        return emitter;
     }
 
     public @Nullable ParticleEmitter removeEmitter(int id) {
         ParticleEmitter removed = emitters.remove(id);
         if (removed != null) {
             removed.onRemove();
-            allocator.release(id);
+            releaseId(id);
             particlesForEmitter.remove(id);
             return removed;
         }
-        // 可能还在待加入队列里（新建发射器先入队、tick 开始才并入）
         ParticleEmitter pending = pendingEmitters.remove(id);
         if (pending == null) {
             return null;
         }
         emittersToAdd.remove(pending);
         pending.onRemove();
-        allocator.release(id);
+        releaseId(id);
         particlesForEmitter.remove(id);
         return pending;
     }
 
-    /// 清空场景：移除全部发射器并回收 id，同时丢弃已生成与待生成的粒子队列（不动 allocator 本身）。
     @ApiStatus.Internal
     public void clearScene() {
         discardPendingEmitters();
@@ -198,7 +181,7 @@ public class MolangParticleManager {
             while (iterator.hasNext()) {
                 ParticleEmitter emitter = iterator.next().getValue();
                 emitter.onRemove();
-                allocator.release(emitter.id);
+                releaseId(emitter.id);
                 iterator.remove();
             }
         }
@@ -207,10 +190,14 @@ public class MolangParticleManager {
         groupedParticles.clear();
     }
 
-    private void removeEmitterNoUpdate(ParticleEmitter emitter) {
+    protected void removeEmitterNoUpdate(ParticleEmitter emitter) {
         emitter.remove();
-        allocator.release(emitter.id);
+        releaseId(emitter.id);
         particlesForEmitter.remove(emitter.id);
+    }
+
+    protected void releaseId(int id) {
+        allocator.release(id);
     }
 
     public void removeAll() {
@@ -245,27 +232,21 @@ public class MolangParticleManager {
         return emitters.int2ObjectEntrySet().fastIterator();
     }
 
-    /// 还没被 tick 收编进 `emitters` 的第一个发射器（暂停时不会 tick，发射器会一直停在待加入队列里）。
     @ApiStatus.Internal
     public @Nullable ParticleEmitter peekPendingEmitter() {
         return emittersToAdd.peek();
     }
 
     public int totalEmitterCount() {
-        return emitters.size() + emittersToAdd.size();
+        return emitters.size();
     }
 
     public int totalParticleCount() {
-        return particlesForEmitter.values().stream().mapToInt(Queue::size).sum();
+        return groupedParticles.values().stream().mapToInt(Queue::size).sum();
     }
 
     public void renderParticles(LightTexture lightTexture, TextureManager textureManager, Camera camera, float partialTick, Frustum frustum, Predicate<ParticleRenderType> renderTypePredicate) {
         if (groupedParticles.isEmpty()) return;
-        // 原版粒子里的 CUSTOM 类型（典型是捡起物品时的 ItemPickupParticle）会通过 EntityRenderDispatcher +
-        // BufferSource#endBatch() 渲染，而 RenderType#clearRenderState() 会把 GL_DEPTH_TEST 关掉；
-        // ParticleEngine#render 只在循环开始前 enableDepthTest，循环中不会再打开。
-        // molang 粒子是在原版粒子循环之后才画的（见 ParticleEngineMixin#renderMolang），
-        // 所以这里必须自己恢复深度测试，否则整帧粒子都会穿透方块——捡起物品时表现为短暂 X 光。
         RenderSystem.enableDepthTest();
         if (RenderSystem.getShaderTexture(2) == 0) {
             lightTexture.turnOnLightLayer();

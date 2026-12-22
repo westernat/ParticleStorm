@@ -98,13 +98,13 @@ public abstract sealed class EmitterShape implements IEmitterComponent permits E
         speed.mul(emitter.invTickRate);
 
         if (emitter.isLocalSpace()) {
-            if (!emitter.getPreset().localPosition) {
+            if (!emitter.isLocalPosition()) {
                 position.mulDirection(emitter.getLocalSpace());
                 Vec3 emitterPos = emitter.getPosition();
                 position.add((float) emitterPos.x, (float) emitterPos.y, (float) emitterPos.z);
             }
             Entity attachedEntity = emitter.getAttachedEntity();
-            if (attachedEntity != null && emitter.getPreset().localVelocity) {
+            if (attachedEntity != null && emitter.isLocalVelocity()) {
                 Vec3 emitterVec = attachedEntity.getDeltaMovement();
                 speed.add((float) emitterVec.x, (float) emitterVec.y, (float) emitterVec.z);
             }

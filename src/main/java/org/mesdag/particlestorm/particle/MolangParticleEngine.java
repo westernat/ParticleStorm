@@ -6,6 +6,8 @@ import com.google.gson.JsonParseException;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.JsonOps;
 import it.unimi.dsi.fastutil.Hash;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -14,6 +16,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
@@ -22,6 +25,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.fml.ModLoader;
 import org.jetbrains.annotations.ApiStatus;
@@ -37,7 +41,6 @@ import org.mesdag.particlestorm.data.description.ParticleDescription;
 import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.particle.attach.EmitterAttachHandler;
 import org.mesdag.particlestorm.particle.screen.IParticleManagerScreen;
-import org.mesdag.particlestorm.particle.screen.ScreenParticleEmitter;
 
 import java.io.Reader;
 import java.util.*;
@@ -48,6 +51,7 @@ public final class MolangParticleEngine extends MolangParticleManager implements
     public static final MolangParticleEngine INSTANCE = new MolangParticleEngine();
     private static final FileToIdConverter PARTICLE_LISTER = FileToIdConverter.json("particle_definitions");
     private static final DefinedParticleEffect ERROR_EFFECT = new DefinedParticleEffect(new ParticleDescription(ParticleStorm.asResource("_"), new DescriptionParameters(DescriptionMaterial.NO_RENDER, ParticleStorm.asResource("_")), ParticleTypes.BLOCK), Map.of(), Map.of(), Map.of());
+    private static final Int2ObjectMap<ParticleEmitter> ALL_EMITTERS = new Int2ObjectOpenHashMap<>();
     private static MolangParticleManager screenManager;
 
     private Map<ResourceLocation, DefinedParticleEffect> id2Effect = Map.of();
@@ -67,9 +71,7 @@ public final class MolangParticleEngine extends MolangParticleManager implements
     });
     private boolean initialized = false;
 
-    private MolangParticleEngine() {
-        super(new IntAllocator());
-    }
+    private MolangParticleEngine() {}
 
     public Map<ResourceLocation, DefinedParticleEffect> id2Effect() {
         return id2Effect;
@@ -141,28 +143,30 @@ public final class MolangParticleEngine extends MolangParticleManager implements
 
     @ApiStatus.Internal
     public static void _addParticle(IMolangParticleInstance instance) {
-        if (getScreenManager() != null && instance.getEmitter() instanceof ScreenParticleEmitter) {
-            getScreenManager().addParticle(instance);
-        } else {
-            INSTANCE.addParticle(instance);
-        }
+        instance.getManager().addParticle(instance);
     }
 
     @ApiStatus.Internal
     public static void _addEmitter(ParticleEmitter emitter) {
-        if (getScreenManager() != null && emitter instanceof ScreenParticleEmitter) {
-            getScreenManager().addEmitter(emitter);
-        } else {
-            INSTANCE.addEmitter(emitter);
-        }
+        emitter.getManager().addEmitter(emitter);
     }
 
     @ApiStatus.Internal
     public static void _removeEmitter(int id) {
-        if (getScreenManager() != null && getScreenManager().removeEmitter(id) instanceof ScreenParticleEmitter) {
-            return;
+        ParticleEmitter emitter = ALL_EMITTERS.remove(id);
+        if (emitter != null) {
+            emitter.getManager().removeEmitter(id);
         }
-        INSTANCE.removeEmitter(id);
+    }
+
+    @ApiStatus.Internal
+    public static @Nullable ParticleEmitter _getEmitter(int id) {
+        return ALL_EMITTERS.get(id);
+    }
+
+    @ApiStatus.Internal
+    public static @Nullable Queue<IMolangParticleInstance> _getParticlesForEmitter(ParticleEmitter emitter) {
+        return emitter.getManager().getParticlesForEmitter(emitter);
     }
 
     public boolean addTrackedEmitter(Entity entity, ResourceLocation particleId, MolangExp expression) {
@@ -192,25 +196,34 @@ public final class MolangParticleEngine extends MolangParticleManager implements
     }
 
     @Override
+    public void addEmitter(ParticleEmitter emitter) {
+        super.addEmitter(emitter);
+        ALL_EMITTERS.put(emitter.id, emitter);
+    }
+
+    @Override
+    public ParticleEmitter loadEmitter(Level level, int id, CompoundTag tag) {
+        ParticleEmitter emitter = super.loadEmitter(level, id, tag);
+        ALL_EMITTERS.put(id, emitter);
+        return emitter;
+    }
+
+    @Override
+    protected void releaseId(int id) {
+        super.releaseId(id);
+        ALL_EMITTERS.remove(id);
+    }
+
+    @Override
     public void removeAll() {
         super.removeAll();
         tracker.clear();
+        ALL_EMITTERS.clear();
     }
 
-    @ApiStatus.Internal
-    public static @Nullable ParticleEmitter _getEmitter(int id) {
-        if (getScreenManager() != null && getScreenManager().getEmitter(id) instanceof ScreenParticleEmitter emitter) {
-            return emitter;
-        }
-        return INSTANCE.getEmitter(id);
-    }
-
-    @ApiStatus.Internal
-    public static @Nullable Queue<IMolangParticleInstance> _getParticlesForEmitter(ParticleEmitter emitter) {
-        if (getScreenManager() != null && emitter instanceof ScreenParticleEmitter) {
-            return getScreenManager().getParticlesForEmitter(emitter);
-        }
-        return INSTANCE.getParticlesForEmitter(emitter);
+    @Override
+    public int totalEmitterCount() {
+        return ALL_EMITTERS.size();
     }
 
     @Override
