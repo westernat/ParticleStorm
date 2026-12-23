@@ -3,6 +3,8 @@ package org.mesdag.particlestorm.data.molang.compiler;
 import com.google.common.collect.ImmutableMap;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.ModLoader;
 import org.mesdag.particlestorm.api.MolangInstance;
 import org.mesdag.particlestorm.api.RegisterMolangQueriesEvent;
@@ -22,11 +24,19 @@ public final class MolangQueries {
     }
 
     public static boolean isExistingVariable(String name) {
-        return FROZEN_QUERIES.containsKey(name);
+        return FROZEN_QUERIES.containsKey(applyQueryAliases(name));
     }
 
     static Variable getQueryFor(String name) {
-        return FROZEN_QUERIES.getOrDefault(applyQueryAliases(name), new Variable(name, 0));
+        String normalized = applyQueryAliases(name);
+        Variable global = FROZEN_QUERIES.get(normalized);
+        // p.getVars() already points at the attached entity / block entity through its parent chain.
+        // Resolve the query at evaluation time so the same name can yield a different value for each
+        // attached object.
+        return new Variable(normalized, p -> {
+            Variable local = p.getVars().getVariable(normalized);
+            return local != null ? local.get(p) : global == null ? 0 : global.get(p);
+        });
     }
 
     private static void registerQueryVariable(String name, ToFloatFunction<MolangInstance> value) {
@@ -79,14 +89,71 @@ public final class MolangQueries {
         registerQueryVariable("query.time_stamp", p -> p.getLevel().getGameTime());
         registerQueryVariable("query.total_emitter_count", p -> MolangParticleEngine.INSTANCE.totalEmitterCount());
         registerQueryVariable("query.total_particle_count", p -> MolangParticleEngine.INSTANCE.totalParticleCount());
+
+        registerQueryVariable("query.actor_count", p -> {
+            ClientLevel level = Minecraft.getInstance().level;
+            if (level != null) return level.getEntityCount();
+            return 0;
+        });
+        registerQueryVariable("query.client_max_render_distance", p -> Minecraft.getInstance().options.getEffectiveRenderDistance());
+        registerQueryVariable("query.client_memory_tier", p -> clientMemoryTier());
+        registerQueryVariable("query.delta_time", p -> Minecraft.getInstance().getDeltaFrameTime());
+        registerQueryVariable("query.average_frame_time", p -> Minecraft.fps <= 0 ? 0 : 1.0F / Minecraft.fps);
+        registerQueryVariable("query.distance_from_camera", p -> (float) Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceTo(p.getPosition()));
+        registerQueryVariable("query.frame_alpha", p -> Minecraft.getInstance().getPartialTick());
+        registerQueryVariable("query.effect_emitter_count", MolangQueries::effectEmitterCount);
+        registerQueryVariable("query.effect_particle_count", MolangQueries::effectParticleCount);
+        registerQueryVariable("query.is_local_player", p -> {
+            var player = Minecraft.getInstance().player;
+            return player != null && player == p.getAttachedEntity() ? 1 : 0;
+        });
         registerQueryVariable("query.attached_x", p -> p.getAttachedEntity() == null ? 0 : (float) p.getAttachedEntity().getX());
         registerQueryVariable("query.attached_y", p -> p.getAttachedEntity() == null ? 0 : (float) p.getAttachedEntity().getY());
         registerQueryVariable("query.attached_z", p -> p.getAttachedEntity() == null ? 0 : (float) p.getAttachedEntity().getZ());
         registerQueryVariable("query.attached_xo", p -> p.getAttachedEntity() == null ? 0 : (float) p.getAttachedEntity().xo);
         registerQueryVariable("query.attached_yo", p -> p.getAttachedEntity() == null ? 0 : (float) p.getAttachedEntity().yo);
         registerQueryVariable("query.attached_zo", p -> p.getAttachedEntity() == null ? 0 : (float) p.getAttachedEntity().zo);
+        registerQueryVariable("query.particle_status", p -> Minecraft.getInstance().options.particles().get().getId());
+
         ModLoader.get().postEvent(new RegisterMolangQueriesEvent(MolangQueries::registerQueryVariable));
         FROZEN_QUERIES = ImmutableMap.copyOf(UNFROZEN_QUERIES);
         UNFROZEN_QUERIES = null;
+    }
+
+    private static float clientMemoryTier() {
+        long maxMemory = Runtime.getRuntime().maxMemory();
+        if (maxMemory < 1_000_000_000L) return 0;
+        if (maxMemory < 2_000_000_000L) return 1;
+        if (maxMemory < 4_000_000_000L) return 2;
+        if (maxMemory < 8_000_000_000L) return 3;
+        return 4;
+    }
+
+    private static int effectEmitterCount(MolangInstance instance) {
+        ResourceLocation id = instance.getIdentity();
+        int count = 0;
+        var iterator = instance.getManager().getEmitters();
+        while (iterator.hasNext()) {
+            if (iterator.next().getValue().particleId.equals(id)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static int effectParticleCount(MolangInstance instance) {
+        ResourceLocation id = instance.getIdentity();
+        int count = 0;
+        var iterator = instance.getManager().getEmitters();
+        while (iterator.hasNext()) {
+            var emitter = iterator.next().getValue();
+            if (emitter.particleId.equals(id)) {
+                var particles = instance.getManager().getParticlesForEmitter(emitter);
+                if (particles != null) {
+                    count += particles.size();
+                }
+            }
+        }
+        return count;
     }
 }

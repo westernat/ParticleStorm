@@ -7,14 +7,16 @@ import it.unimi.dsi.fastutil.ints.IntSet;
 import org.mesdag.particlestorm.ParticleStorm;
 
 public class IntAllocator {
-    private final IntPriorityQueue availableIds;
-    private final IntSet usedIds;
+    private final IntPriorityQueue availableIds = new IntHeapPriorityQueue();
+    private final IntSet usedIds = new IntOpenHashSet();
     private int nextId;
 
     public IntAllocator() {
-        this.availableIds = new IntHeapPriorityQueue();
-        this.usedIds = new IntOpenHashSet();
-        this.nextId = 0;
+        this(0);
+    }
+
+    public IntAllocator(int startId) {
+        this.nextId = startId;
     }
 
     public int allocate() {

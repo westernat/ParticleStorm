@@ -30,6 +30,7 @@ final class DropdownWidget {
     private int visibleCapacity;
     private int renderedRows;
     private int scrollOffset;
+    private boolean pendingScrollToSelected;
 
     private boolean searchable;
     private String search = "";
@@ -41,7 +42,6 @@ final class DropdownWidget {
     private int scrollbarX;
     private int scrollbarTop;
     private int scrollbarHeight;
-    private int thumbTop;
     private int thumbHeight;
 
     public DropdownWidget(int x, int listTop, int minWidth, int rowHeight) {
@@ -91,25 +91,22 @@ final class DropdownWidget {
         return this.open && this.searchable && this.searchFocused;
     }
 
-    public void open() {
-        if (this.open) return;
-        this.open = true;
-        this.scrollOffset = 0;
-        this.searchFocused = this.searchable;
-        if (this.renderedRows == 0) {
-            this.renderedRows = this.items.size();
+    public void toggle() {
+        if (this.open) {
+            this.close();
+            return;
         }
+        this.openForUser();
     }
 
-    public void toggle() {
-        this.open = !this.open;
-        if (this.open) {
-            this.scrollOffset = 0;
-            this.searchFocused = this.searchable;
-            if (this.renderedRows == 0) {
-                // 打开后、下一次 render 之前，hitTest 也要能命中（按全部条目算，render 时会再按可见高度截断）
-                this.renderedRows = this.items.size();
-            }
+    private void openForUser() {
+        this.open = true;
+        this.scrollOffset = 0;
+        this.pendingScrollToSelected = true;
+        this.searchFocused = this.searchable;
+        if (this.renderedRows == 0) {
+            // 打开后、下一次 render 之前，hitTest 也要能命中（按全部条目算，render 时会再按可见高度截断）
+            this.renderedRows = this.items.size();
         }
     }
 
@@ -117,6 +114,7 @@ final class DropdownWidget {
         this.open = false;
         this.searchFocused = false;
         this.draggingScrollbar = false;
+        this.pendingScrollToSelected = false;
     }
 
     private List<String> filteredItems() {
@@ -148,6 +146,10 @@ final class DropdownWidget {
         this.renderWidth = Math.max(this.minWidth, longest + PADDING);
         int contentTop = this.listTop + (this.searchable ? this.rowHeight : 0);
         this.visibleCapacity = Math.max(0, (maxBottom - contentTop) / this.rowHeight);
+        if (this.pendingScrollToSelected && this.visibleCapacity > 0) {
+            this.pendingScrollToSelected = false;
+            this.scrollToSelected(filtered);
+        }
         this.scrollOffset = Mth.clamp(this.scrollOffset, 0, Math.max(0, filtered.size() - this.visibleCapacity));
         this.renderedRows = Math.min(filtered.size() - this.scrollOffset, this.visibleCapacity);
         int searchBottom = this.listTop + (this.searchable ? this.rowHeight : 0);
@@ -192,6 +194,20 @@ final class DropdownWidget {
         this.renderScrollbar(guiGraphics, contentTop, listBottom, filtered.size());
     }
 
+    /// 首次按可见高度渲染时，把已选中条目滚动到可视区域中间。
+    private void scrollToSelected(List<String> filtered) {
+        if (this.selectedIndex < 0 || this.selectedIndex >= this.items.size()) {
+            return;
+        }
+        int index = filtered.indexOf(this.items.get(this.selectedIndex));
+        if (index < 0) {
+            return;
+        }
+        int capacity = Math.max(1, this.visibleCapacity);
+        int target = index - (capacity - 1) / 2;
+        this.scrollOffset = Mth.clamp(target, 0, Math.max(0, filtered.size() - capacity));
+    }
+
     /// 列表放不下时，右缘画一条滚动条（轨道 + 滑块）提示可滚动。
     private void renderScrollbar(GuiGraphics guiGraphics, int contentTop, int listBottom, int itemCount) {
         this.scrollbarX = this.x + this.renderWidth - 3;
@@ -205,7 +221,6 @@ final class DropdownWidget {
         int thumb = Math.max(4, trackHeight * this.renderedRows / itemCount);
         int thumbY = contentTop + (trackHeight - thumb) * this.scrollOffset
                 / Math.max(1, itemCount - this.renderedRows);
-        this.thumbTop = thumbY;
         this.thumbHeight = thumb;
         guiGraphics.fill(this.scrollbarX, contentTop, this.scrollbarX + 2, listBottom, 0x30101010);
         guiGraphics.fill(this.scrollbarX, thumbY, this.scrollbarX + 2, thumbY + thumb, 0x80CCCCCC);

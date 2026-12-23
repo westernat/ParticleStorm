@@ -57,7 +57,7 @@ public abstract class AnimationControllerMixin<T extends GeoAnimatable> implemen
     @Inject(method = "resetEventKeyFrames", at = @At("HEAD"))
     private void removeEmitters(CallbackInfo ci) {
         if (!particlestorm$getBonesWhichHasLocators().isEmpty()) {
-            GeckoLibHelper.removeEmittersWhenAnimationChange(animationState, animatable.getAnimatableInstanceCache());
+            GeckoLibHelper.removeEmittersWhenAnimationChange(animatable.getAnimatableInstanceCache());
         }
     }
 

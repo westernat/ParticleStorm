@@ -14,19 +14,37 @@ import org.mesdag.particlestorm.data.molang.compiler.function.MathFunction;
 import org.mesdag.particlestorm.data.molang.compiler.value.StringValue;
 
 public final class IsBlockFunction extends MathFunction {
-    private final StringValue stringValue;
+    private final MathValue[] args;
     private final Either<Block, TagKey<Block>> either;
+    private final MathValue x;
+    private final MathValue y;
+    private final MathValue z;
 
     public IsBlockFunction(MathValue... values) {
         super(values);
-        if (values[0] instanceof StringValue stringValue) {
-            this.stringValue = stringValue;
-            String value = stringValue.value();
-            this.either = value.startsWith("#")
-                    ? Either.right(BlockTags.create(ResourceLocation.parse(value.substring(1))))
-                    : Either.left(ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(value)));
+        this.args = values;
+        StringValue stringValue = null;
+        int stringIndex = -1;
+        for (int i = values.length - 1; i >= 0; i--) {
+            if (values[i] instanceof StringValue candidate) {
+                stringValue = candidate;
+                stringIndex = i;
+                break;
+            }
+        }
+        if (stringValue == null) {
+            throw new IllegalArgumentException("query.is_block requires a string block id or tag as an argument");
+        }
+        String value = stringValue.value();
+        this.either = value.startsWith("#")
+                ? Either.right(BlockTags.create(ResourceLocation.parse(value.substring(1))))
+                : Either.left(ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(value)));
+        if (stringIndex == 3) {
+            this.x = values[0];
+            this.y = values[1];
+            this.z = values[2];
         } else {
-            throw new IllegalArgumentException(values[0] + " is not a string value");
+            this.x = this.y = this.z = null;
         }
     }
 
@@ -36,8 +54,22 @@ public final class IsBlockFunction extends MathFunction {
     }
 
     @Override
+    public boolean isMutable(MathValue... values) {
+        // The block at a position can change while the expression is being evaluated.
+        return true;
+    }
+
+    @Override
+    public void markImmutable() {
+        // The block at a position can change while the expression is being evaluated.
+    }
+
+    @Override
     public float compute(MolangInstance instance) {
-        BlockState state = instance.getLevel().getBlockState(BlockPos.containing(instance.getPosition()));
+        BlockPos pos = x == null
+                ? BlockPos.containing(instance.getPosition())
+                : BlockPos.containing(x.get(instance), y.get(instance), z.get(instance));
+        BlockState state = instance.getLevel().getBlockState(pos);
         return either.map(state::is, state::is) ? 1 : 0;
     }
 
@@ -48,6 +80,6 @@ public final class IsBlockFunction extends MathFunction {
 
     @Override
     public MathValue[] getArgs() {
-        return new MathValue[]{stringValue};
+        return args;
     }
 }

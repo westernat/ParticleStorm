@@ -37,9 +37,8 @@ public class ParticleEmitter implements MolangInstance {
     public ResourceLocation particleId;
     public MolangExp expression;
 
-    private transient Matrix4x3f localSpace;
-    /// [#localSpace] 线性部分的统一缩放，见 [#getLocalSpaceScale()]。
-    private transient float localSpaceScale = 1.0F;
+    protected transient Matrix4x3f localSpace;
+    protected transient float localSpaceScale = 1.0F;
 
     protected transient EmitterPreset preset;
     protected transient VariableTable vars;
@@ -77,7 +76,7 @@ public class ParticleEmitter implements MolangInstance {
     public transient final Level level;
     protected Vec3 pos;
     public Vec3 posO;
-    private transient boolean removed;
+    protected transient boolean removed;
 
     public ParticleEmitter(ResourceLocation type, Level level, Vec3 pos, ResourceLocation particleId, MolangExp expression) {
         this.type = type;

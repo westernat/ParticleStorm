@@ -6,6 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.mesdag.particlestorm.api.IMolangParticleInstance;
 import org.mesdag.particlestorm.api.IParticleComponent;
@@ -43,7 +44,7 @@ public final class ParticleExpireIfInBlocks implements IParticleComponent {
     }
 
     @Override
-    public void initialize(Level level) {
+    public void initialize(@Nullable Level level) {
         if (blocks.isEmpty()) {
             for (String id : ids) {
                 Block block = ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse(id));

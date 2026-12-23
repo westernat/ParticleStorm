@@ -216,7 +216,7 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
 
     @Override
     protected void init() {
-        this.manager = new MolangParticleManager(MolangParticleEngine.INSTANCE.allocator);
+        this.manager = new MolangParticleManager();
         this.camera = new PreviewCamera();
         this.frustum = new Frustum(new Matrix4f(), new Matrix4f());
         this.fileDropdown = new DropdownWidget(this.fileButtonX(), TOOLBAR_HEIGHT, this.fileButtonWidth(), TOOLBAR_ROW_HEIGHT);
@@ -239,7 +239,6 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
                 ? lastSelectedParticle
                 : DEFAULT_PARTICLE;
         this.selectLoaded(initial);
-        this.loadedDropdown.open();
     }
 
     @Override
