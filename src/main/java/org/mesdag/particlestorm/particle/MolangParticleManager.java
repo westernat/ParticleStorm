@@ -42,9 +42,9 @@ import java.util.Queue;
 import java.util.function.Predicate;
 
 public class MolangParticleManager {
-    protected static final Reference2ObjectOpenHashMap<ParticleRenderType, VertexBuffer> particleBuffers = new Reference2ObjectOpenHashMap<>();
+    protected static final Reference2ObjectOpenHashMap<ParticleRenderType, VertexBuffer> PARTICLE_BUFFERS = new Reference2ObjectOpenHashMap<>();
+    protected static final IntAllocator ALLOCATOR = new IntAllocator(1);
 
-    protected final IntAllocator allocator = new IntAllocator(1);
     protected final Queue<ParticleEmitter> emittersToAdd = new ArrayDeque<>();
     protected final Int2ObjectOpenHashMap<ParticleEmitter> pendingEmitters = new Int2ObjectOpenHashMap<>();
     protected final Int2ObjectOpenHashMap<ParticleEmitter> emitters = new Int2ObjectOpenHashMap<>();
@@ -131,7 +131,7 @@ public class MolangParticleManager {
     }
 
     public void addEmitter(ParticleEmitter emitter) {
-        emitter.id = allocator.allocate();
+        emitter.id = ALLOCATOR.allocate();
         emittersToAdd.add(emitter);
         pendingEmitters.put(emitter.id, emitter);
     }
@@ -150,7 +150,7 @@ public class MolangParticleManager {
         ParticleEmitter emitter = RegisterCustomEmitterTypeEvent.create(level, tag);
         emitter.id = id;
         emitters.put(id, emitter);
-        if (allocator.forceAllocate(id)) {
+        if (ALLOCATOR.forceAllocate(id)) {
             ParticleStorm.LOGGER.warn("There was an emitter exist before, now replaced");
         }
         return emitter;
@@ -199,7 +199,7 @@ public class MolangParticleManager {
     }
 
     protected void releaseId(int id) {
-        allocator.release(id);
+        ALLOCATOR.release(id);
     }
 
     public void removeAll() {
@@ -214,11 +214,11 @@ public class MolangParticleManager {
         particlesForEmitter.clear();
         particlesToAdd.clear();
         groupedParticles.clear();
-        allocator.clear();
+        ALLOCATOR.clear();
     }
 
     public boolean contains(int id) {
-        return allocator.isAllocated(id);
+        return ALLOCATOR.isAllocated(id);
     }
 
     public @Nullable ParticleEmitter getEmitter(int id) {
@@ -309,7 +309,7 @@ public class MolangParticleManager {
             mesh.release();
             return;
         }
-        VertexBuffer buffer = particleBuffers.computeIfAbsent(type, t -> new VertexBuffer(VertexBuffer.Usage.DYNAMIC));
+        VertexBuffer buffer = PARTICLE_BUFFERS.computeIfAbsent(type, t -> new VertexBuffer(VertexBuffer.Usage.DYNAMIC));
         buffer.bind();
         buffer.upload(mesh);
         Matrix4f modelView = RenderSystem.getModelViewMatrix();
