@@ -1,9 +1,12 @@
 package org.mesdag.particlestorm.mixed;
 
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.mesdag.particlestorm.api.ParticleEmitterAttachable;
+import org.mesdag.particlestorm.data.molang.MolangExp;
 import org.mesdag.particlestorm.data.molang.VariableTable;
+import org.mesdag.particlestorm.particle.MolangParticleEngine;
 
 public interface IPSEntity extends ParticleEmitterAttachable {
     private net.minecraft.world.entity.Entity self() {
@@ -28,6 +31,11 @@ public interface IPSEntity extends ParticleEmitterAttachable {
     @Override
     default VariableTable getVariableTable() {
         return particlestorm$getVariableTable();
+    }
+
+    @Override
+    default boolean attachTo(ResourceLocation id, MolangExp exp) {
+        return MolangParticleEngine.INSTANCE.addTrackedEmitter(self(), id, exp);
     }
 
     VariableTable particlestorm$getVariableTable();

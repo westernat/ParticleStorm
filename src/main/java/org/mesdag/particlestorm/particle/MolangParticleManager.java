@@ -60,8 +60,6 @@ public class MolangParticleManager {
         }
         if (!emitters.isEmpty()) {
             int renderDistSqr = Mth.square(minecraft.options.renderDistance().get() * 16);
-            // 本轮 tick 期间事件节点新加的发射器只会进 `emittersToAdd`，不会动 `emitters`，
-            // 所以这里可以安全地边遍历边移除。
             var iterator = emitters.int2ObjectEntrySet().fastIterator();
             while (iterator.hasNext()) {
                 ParticleEmitter emitter = iterator.next().getValue();

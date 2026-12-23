@@ -38,7 +38,6 @@ public class ParticleEmitter implements MolangInstance {
     public MolangExp expression;
 
     protected transient Matrix4x3f localSpace;
-    /// [#localSpace] 线性部分的统一缩放，见 [#getLocalSpaceScale()]。
     protected transient float localSpaceScale = 1.0F;
 
     protected transient EmitterPreset preset;

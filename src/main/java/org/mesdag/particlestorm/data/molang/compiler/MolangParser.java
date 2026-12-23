@@ -12,10 +12,7 @@ import org.mesdag.particlestorm.data.molang.compiler.function.generic.*;
 import org.mesdag.particlestorm.data.molang.compiler.function.limit.ClampFunction;
 import org.mesdag.particlestorm.data.molang.compiler.function.limit.MaxFunction;
 import org.mesdag.particlestorm.data.molang.compiler.function.limit.MinFunction;
-import org.mesdag.particlestorm.data.molang.compiler.function.misc.IsBlockFunction;
-import org.mesdag.particlestorm.data.molang.compiler.function.misc.PiFunction;
-import org.mesdag.particlestorm.data.molang.compiler.function.misc.ToDegFunction;
-import org.mesdag.particlestorm.data.molang.compiler.function.misc.ToRadFunction;
+import org.mesdag.particlestorm.data.molang.compiler.function.misc.*;
 import org.mesdag.particlestorm.data.molang.compiler.function.random.DieRollFunction;
 import org.mesdag.particlestorm.data.molang.compiler.function.random.DieRollIntegerFunction;
 import org.mesdag.particlestorm.data.molang.compiler.function.random.RandomFunction;
@@ -79,6 +76,59 @@ public record MolangParser(VariableTable table) {
         map.put("math.to_rad", ToRadFunction::new);
         map.put("math.trunc", TruncateFunction::new);
         map.put("query.is_block", IsBlockFunction::new);
+
+        // world / block queries
+        map.put("query.above_top_solid", QueryFunction.factory("query.above_top_solid", 2, QueryFunction::aboveTopSolid));
+        map.put("query.heightmap", QueryFunction.factory("query.heightmap", 2, QueryFunction::heightmap));
+        map.put("query.block_has_all_tags", QueryFunction.factory("query.block_has_all_tags", 4, (args, instance) -> QueryFunction.blockHasTags(args, instance, true)));
+        map.put("query.block_has_any_tag", QueryFunction.factory("query.block_has_any_tag", 4, (args, instance) -> QueryFunction.blockHasTags(args, instance, false)));
+        map.put("query.block_neighbor_has_all_tags", QueryFunction.factory("query.block_neighbor_has_all_tags", 4, (args, instance) -> QueryFunction.neighborBlockHasTags(args, instance, true)));
+        map.put("query.block_neighbor_has_any_tag", QueryFunction.factory("query.block_neighbor_has_any_tag", 4, (args, instance) -> QueryFunction.neighborBlockHasTags(args, instance, false)));
+        map.put("query.relative_block_has_all_tags", QueryFunction.factory("query.relative_block_has_all_tags", 4, (args, instance) -> QueryFunction.neighborBlockHasTags(args, instance, true)));
+        map.put("query.relative_block_has_any_tag", QueryFunction.factory("query.relative_block_has_any_tag", 4, (args, instance) -> QueryFunction.neighborBlockHasTags(args, instance, false)));
+        map.put("query.has_block_state", QueryFunction.factory("query.has_block_state", 1, QueryFunction::hasBlockState));
+        map.put("query.has_block_property", QueryFunction.factory("query.has_block_property", 1, QueryFunction::hasBlockState));
+
+        // math / utility queries
+        map.put("query.in_range", QueryFunction.factory("query.in_range", 3, QueryFunction::inRange));
+        map.put("query.camera_distance_range_lerp", QueryFunction.factory("query.camera_distance_range_lerp", 2, QueryFunction::cameraDistanceRangeLerp));
+        map.put("query.camera_rotation", QueryFunction.factory("query.camera_rotation", 1, QueryFunction::cameraRotation));
+        map.put("query.graphics_mode_is_any", QueryFunction.factory("query.graphics_mode_is_any", 1, QueryFunction::graphicsModeIsAny));
+        map.put("query.last_input_mode_is_any", QueryFunction.factory("query.last_input_mode_is_any", 1, QueryFunction::lastInputModeIsAny));
+        map.put("query.all", QueryFunction.factory("query.all", 1, QueryFunction::all));
+        map.put("query.any", QueryFunction.factory("query.any", 1, QueryFunction::any));
+        map.put("query.approx_eq", QueryFunction.factory("query.approx_eq", 1, QueryFunction::approxEq));
+        map.put("query.count", QueryFunction.factory("query.count", 0, QueryFunction::count));
+        map.put("query.log", QueryFunction.factory("query.log", 1, QueryFunction::log));
+        map.put("query.noise", QueryFunction.factory("query.noise", 1, QueryFunction::noise));
+
+        // item / equipment queries
+        map.put("query.has_armor_slot", QueryFunction.factory("query.has_armor_slot", 1, QueryFunction::hasArmorSlot));
+        map.put("query.armor_damage_slot", QueryFunction.factory("query.armor_damage_slot", 1, QueryFunction::armorDamageSlot));
+        map.put("query.armor_color_slot", QueryFunction.factory("query.armor_color_slot", 1, QueryFunction::armorColorSlot));
+        map.put("query.is_item_equipped", QueryFunction.factory("query.is_item_equipped", 0, QueryFunction::isItemEquipped));
+        map.put("query.item_is_charged", QueryFunction.factory("query.item_is_charged", 0, QueryFunction::itemIsCharged));
+        map.put("query.is_item_name_any", QueryFunction.factory("query.is_item_name_any", 1, QueryFunction::isItemNameAny));
+        map.put("query.equipped_item_all_tags", QueryFunction.factory("query.equipped_item_all_tags", 2, (args, instance) -> QueryFunction.equippedItemTags(args, instance, true)));
+        map.put("query.equipped_item_any_tag", QueryFunction.factory("query.equipped_item_any_tag", 2, (args, instance) -> QueryFunction.equippedItemTags(args, instance, false)));
+
+        // entity / biome queries
+        map.put("query.head_x_rotation", QueryFunction.factory("query.head_x_rotation", 0, QueryFunction::headXRotation));
+        map.put("query.head_y_rotation", QueryFunction.factory("query.head_y_rotation", 0, QueryFunction::headYRotation));
+        map.put("query.is_name_any", QueryFunction.factory("query.is_name_any", 1, QueryFunction::isNameAny));
+        map.put("query.is_riding_any_entity_of_type", QueryFunction.factory("query.is_riding_any_entity_of_type", 1, QueryFunction::isRidingAnyEntityOfType));
+        map.put("query.get_actor_info_id", QueryFunction.factory("query.get_actor_info_id", 0, QueryFunction::getActorInfoId));
+        map.put("query.entity_biome_has_all_tags", QueryFunction.factory("query.entity_biome_has_all_tags", 1, (args, instance) -> QueryFunction.entityBiomeHasTags(args, instance, true)));
+        map.put("query.entity_biome_has_any_tags", QueryFunction.factory("query.entity_biome_has_any_tags", 1, (args, instance) -> QueryFunction.entityBiomeHasTags(args, instance, false)));
+        map.put("query.entity_biome_has_any_identifier", QueryFunction.factory("query.entity_biome_has_any_identifier", 1, QueryFunction::entityBiomeHasAnyIdentifier));
+        map.put("query.has_all_biome_tags", QueryFunction.factory("query.has_all_biome_tags", 1, (args, instance) -> QueryFunction.hasBiomeTags(args, instance, true)));
+        map.put("query.has_any_biome_tags", QueryFunction.factory("query.has_any_biome_tags", 1, (args, instance) -> QueryFunction.hasBiomeTags(args, instance, false)));
+        map.put("query.has_biome_tag", QueryFunction.factory("query.has_biome_tag", 1, (args, instance) -> QueryFunction.hasBiomeTags(args, instance, false)));
+        map.put("query.all_tags", QueryFunction.factory("query.all_tags", 1, (args, instance) -> QueryFunction.allOrAnyTags(args, instance, true)));
+        map.put("query.any_tag", QueryFunction.factory("query.any_tag", 1, (args, instance) -> QueryFunction.allOrAnyTags(args, instance, false)));
+
+        // frame time queries
+        map.put("query.average_frame_time", QueryFunction.factory("query.average_frame_time", 0, QueryFunction::averageFrameTime));
     });
 
     public boolean isFunctionRegistered(String name) {

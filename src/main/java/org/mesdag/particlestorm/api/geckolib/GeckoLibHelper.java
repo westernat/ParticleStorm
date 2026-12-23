@@ -85,7 +85,7 @@ public final class GeckoLibHelper {
         for (GeoBone bone : bones) {
             String sl = keyframeData.getLocator();
             if (sl.isEmpty()) {
-                MolangParticleEngine.attachTo(att, particle, expression);
+                att.attachTo(particle, expression);
                 continue;
             }
             LocatorValue locator = IPSGeoBone.of(bone).particlestorm$getLocators().get(sl);

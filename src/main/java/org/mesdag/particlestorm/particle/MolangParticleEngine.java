@@ -26,20 +26,21 @@ import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.fml.ModLoader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 import org.mesdag.particlestorm.PSClientConfigs;
 import org.mesdag.particlestorm.ParticleStorm;
-import org.mesdag.particlestorm.api.*;
+import org.mesdag.particlestorm.api.IComponent;
+import org.mesdag.particlestorm.api.IMolangParticleInstance;
+import org.mesdag.particlestorm.api.IParticleComponent;
+import org.mesdag.particlestorm.api.MolangParticleLoadEvent;
 import org.mesdag.particlestorm.api.geckolib.GeckoLibHelper;
 import org.mesdag.particlestorm.data.DefinedParticleEffect;
 import org.mesdag.particlestorm.data.description.DescriptionMaterial;
 import org.mesdag.particlestorm.data.description.DescriptionParameters;
 import org.mesdag.particlestorm.data.description.ParticleDescription;
 import org.mesdag.particlestorm.data.molang.MolangExp;
-import org.mesdag.particlestorm.particle.attach.EmitterAttachHandler;
 import org.mesdag.particlestorm.particle.screen.IParticleManagerScreen;
 
 import java.io.Reader;
@@ -184,15 +185,6 @@ public final class MolangParticleEngine extends MolangParticleManager implements
 
     public boolean addTrackedEmitter(Entity entity, ResourceLocation particleId) {
         return addTrackedEmitter(entity, particleId, MolangExp.EMPTY);
-    }
-
-    public static boolean attachTo(ParticleEmitterAttachable attachable, ResourceLocation id, MolangExp exp) {
-        if (attachable instanceof Entity entity) {
-            return INSTANCE.addTrackedEmitter(entity, id, exp);
-        } else if (attachable instanceof BlockEntity entity) {
-            return EmitterAttachHandler.attachTo(entity, id, exp);
-        }
-        return false;
     }
 
     @Override

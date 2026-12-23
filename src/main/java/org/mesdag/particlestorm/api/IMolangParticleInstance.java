@@ -138,7 +138,6 @@ public interface IMolangParticleInstance extends MolangInstance {
 
     boolean isDiscarded();
 
-    // region default
     default void moveDirectly(double dx, double dy, double dz) {
         float radius = getCollisionRadius();
         double px = getX() + dx;
@@ -193,6 +192,4 @@ public interface IMolangParticleInstance extends MolangInstance {
     default MolangParticleManager getManager() {
         return getEmitter().getManager();
     }
-
-    // endregion
 }

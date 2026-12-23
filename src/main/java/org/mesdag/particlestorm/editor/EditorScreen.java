@@ -236,7 +236,6 @@ public class EditorScreen extends Screen implements IParticleManagerScreen {
                 ? lastSelectedParticle
                 : DEFAULT_PARTICLE;
         this.selectLoaded(initial);
-        this.loadedDropdown.open();
     }
 
     @Override

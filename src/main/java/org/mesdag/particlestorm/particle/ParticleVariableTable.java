@@ -24,4 +24,16 @@ public class ParticleVariableTable extends VariableTable {
         }
         return variable.get(instance);
     }
+
+    @Override
+    public Variable getVariable(String name) {
+        Variable variable = table.get(name);
+        if (variable == null) {
+            variable = parent.table.get(name); // 预设表没有父级
+            if (variable == null) {
+                return emitter.getVariable(name);
+            }
+        }
+        return variable;
+    }
 }
